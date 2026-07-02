@@ -33,22 +33,29 @@ import {
   AlertCircle,
   Plus,
   HelpCircle,
-  Sliders
+  Sliders,
+  Image as ImageIcon
 } from 'lucide-react';
+
+// Demo product images (Unsplash high-quality hardware tech/furniture mockups)
+const IMG_IPHONE = "https://images.unsplash.com/photo-1695048133142-1a20484d2569?w=100&auto=format&fit=crop&q=60";
+const IMG_MACBOOK = "https://images.unsplash.com/photo-1517336714731-489689fd1ca8?w=100&auto=format&fit=crop&q=60";
+const IMG_CHAIR = "https://images.unsplash.com/photo-1505797149-43b0069ec26b?w=100&auto=format&fit=crop&q=60";
+const IMG_MOUSE = "https://images.unsplash.com/photo-1615663245857-ac93bb7c39e7?w=100&auto=format&fit=crop&q=60";
 
 // Master Product Catalog Demo Data
 const DEMO_CATALOG = [
-  { id: 'p1', name: 'iPhone 15 Pro Max (256GB)', category: 'Electronics', cost: 95000, lot: 'LOT-IPH-99', location: 'WH/Stock/A1' },
-  { id: 'p2', name: 'MacBook Pro M3 Max (16-inch)', category: 'Electronics', cost: 245000, lot: 'LOT-MAC-12', location: 'WH/Stock/B3' },
-  { id: 'p3', name: 'Ergonomic Office Desk Chair', category: 'Furniture', cost: 12500, lot: 'LOT-CHR-05', location: 'WH/Stock/C1' },
-  { id: 'p4', name: 'Logitech MX Master 3S Mouse', category: 'Accessories', cost: 8500, lot: 'LOT-MOUS-44', location: 'WH/Stock/D2' }
+  { id: 'p1', name: 'iPhone 15 Pro Max (256GB)', category: 'Electronics', cost: 95000, lot: 'LOT-IPH-99', location: 'WH/Stock/A1', image: IMG_IPHONE },
+  { id: 'p2', name: 'MacBook Pro M3 Max (16-inch)', category: 'Electronics', cost: 245000, lot: 'LOT-MAC-12', location: 'WH/Stock/B3', image: IMG_MACBOOK },
+  { id: 'p3', name: 'Ergonomic Office Desk Chair', category: 'Furniture', cost: 12500, lot: 'LOT-CHR-05', location: 'WH/Stock/C1', image: IMG_CHAIR },
+  { id: 'p4', name: 'Logitech MX Master 3S Mouse', category: 'Accessories', cost: 8500, lot: 'LOT-MOUS-44', location: 'WH/Stock/D2', image: IMG_MOUSE }
 ];
 
 const DEMO_STOCK = [
-  { id: 'st1', name: 'iPhone 15 Pro Max (256GB)', location: 'WH/Stock/A1', onHand: 120, forecasted: 120, cost: 95000, lot: 'LOT-IPH-99', category: 'Electronics' },
-  { id: 'st2', name: 'MacBook Pro M3 Max (16-inch)', location: 'WH/Stock/B3', onHand: 45, forecasted: 45, cost: 245000, lot: 'LOT-MAC-12', category: 'Electronics' },
-  { id: 'st3', name: 'Ergonomic Office Desk Chair', location: 'WH/Stock/C1', onHand: 350, forecasted: 350, cost: 12500, lot: 'LOT-CHR-05', category: 'Furniture' },
-  { id: 'st4', name: 'Logitech MX Master 3S Mouse', location: 'WH/Stock/D2', onHand: 600, forecasted: 600, cost: 8500, lot: 'LOT-MOUS-44', category: 'Accessories' }
+  { id: 'st1', name: 'iPhone 15 Pro Max (256GB)', location: 'WH/Stock/A1', onHand: 120, forecasted: 120, cost: 95000, lot: 'LOT-IPH-99', category: 'Electronics', image: IMG_IPHONE },
+  { id: 'st2', name: 'MacBook Pro M3 Max (16-inch)', location: 'WH/Stock/B3', onHand: 45, forecasted: 45, cost: 245000, lot: 'LOT-MAC-12', category: 'Electronics', image: IMG_MACBOOK },
+  { id: 'st3', name: 'Ergonomic Office Desk Chair', location: 'WH/Stock/C1', onHand: 350, forecasted: 350, cost: 12500, lot: 'LOT-CHR-05', category: 'Furniture', image: IMG_CHAIR },
+  { id: 'st4', name: 'Logitech MX Master 3S Mouse', location: 'WH/Stock/D2', onHand: 600, forecasted: 600, cost: 8500, lot: 'LOT-MOUS-44', category: 'Accessories', image: IMG_MOUSE }
 ];
 
 const DEMO_RECEIPTS = [
@@ -67,7 +74,6 @@ const DEMO_REORDER_RULES = [
 ];
 
 export default function App() {
-  // Starts completely EMPTY by default, just like newly created Odoo ERP instances
   const [productsCatalog, setProductsCatalog] = useState([]);
   const [stock, setStock] = useState([]);
   const [receipts, setReceipts] = useState([]);
@@ -76,7 +82,7 @@ export default function App() {
   const [scrapLogs, setScrapLogs] = useState([]);
   const [adjustmentLogs, setAdjustmentLogs] = useState([]);
   
-  // App navigation
+  // Navigation states
   const [activeTab, setActiveTab] = useState('dashboard');
   const [darkMode, setDarkMode] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -100,7 +106,7 @@ export default function App() {
   const [showAdjustmentModal, setShowAdjustmentModal] = useState(false);
 
   // Form input states
-  const [newProduct, setNewProduct] = useState({ name: '', category: 'Electronics', location: 'WH/Stock/A1', cost: '', lot: '', onHand: '0' });
+  const [newProduct, setNewProduct] = useState({ name: '', category: 'Electronics', location: 'WH/Stock/A1', cost: '', lot: '', onHand: '0', image: '' });
   const [newReceipt, setNewReceipt] = useState({ vendor: '', item: '', qty: '', cost: '' });
   const [newDelivery, setNewDelivery] = useState({ customer: '', item: '', qty: '' });
   const [newReorderRule, setNewReorderRule] = useState({ name: '', minQty: '', maxQty: '' });
@@ -128,13 +134,14 @@ export default function App() {
         forecasted: rec.qty,
         cost: rec.cost,
         lot: catalogItem ? catalogItem.lot : ('LOT-NEW-' + Math.floor(100 + Math.random() * 900)),
-        category: catalogItem ? catalogItem.category : 'Hardware'
+        category: catalogItem ? catalogItem.category : 'Hardware',
+        image: catalogItem ? catalogItem.image : ''
       });
     }
 
     setStock(updatedStock);
     setReceipts(receipts.filter(r => r.id !== id));
-    alert(`Receipt Validated: Added ${rec.qty} units of ${rec.item} to WH/Stock.`);
+    alert(`Receipt Validated: Added ${rec.qty} units of ${rec.item} to stock.`);
   };
 
   // 2. Process Delivery step-by-step (Pick, Pack, Ship)
@@ -179,7 +186,7 @@ export default function App() {
 
     const item = stock.find(s => s.id === scrapProduct);
     if (!item || item.onHand < qty) {
-      alert('Error: Insufficient stock available in warehouse to allocate to scrap!');
+      alert('Error: Insufficient stock available to allocate to scrap!');
       return;
     }
 
@@ -198,7 +205,7 @@ export default function App() {
     };
     setScrapLogs([newLog, ...scrapLogs]);
     setScrapQty('');
-    alert(`Scrap Logged: ${qty} units of ${item.name} relocated to Scrap.`);
+    alert(`Scrap Relocated: ${qty} units of ${item.name} moved to Scrap.`);
   };
 
   // 4. Lot Traceability lookup
@@ -258,6 +265,18 @@ export default function App() {
     }
   };
 
+  // Read upload picture file
+  const handleProductImageChange = (e) => {
+    const file = e.target.files[0];
+    if (file) {
+      const reader = new FileReader();
+      reader.onloadend = () => {
+        setNewProduct({ ...newProduct, image: reader.result });
+      };
+      reader.readAsDataURL(file);
+    }
+  };
+
   // 6. Manual Creation Handlers
   const handleCreateProduct = (e) => {
     e.preventDefault();
@@ -276,7 +295,8 @@ export default function App() {
       category: newProduct.category,
       cost: costVal,
       lot: lotId,
-      location: newProduct.location || 'WH/Stock/A1'
+      location: newProduct.location || 'WH/Stock/A1',
+      image: newProduct.image // Custom uploaded image Base64 string
     };
     
     // Register in physical stock if initial qty > 0
@@ -290,15 +310,16 @@ export default function App() {
         forecasted: qtyVal,
         cost: costVal,
         lot: lotId,
-        category: newProduct.category
+        category: newProduct.category,
+        image: newProduct.image
       });
     }
 
     setProductsCatalog([...productsCatalog, newCatalogEntry]);
     setStock(updatedStock);
     setShowProductModal(false);
-    setNewProduct({ name: '', category: 'Electronics', location: 'WH/Stock/A1', cost: '', lot: '', onHand: '0' });
-    alert(`Product Created: ${newCatalogEntry.name} added to Product Catalog.`);
+    setNewProduct({ name: '', category: 'Electronics', location: 'WH/Stock/A1', cost: '', lot: '', onHand: '0', image: '' });
+    alert(`Product Created: ${newCatalogEntry.name} registered in database catalog.`);
   };
 
   const handleCreateReceipt = (e) => {
@@ -403,7 +424,6 @@ export default function App() {
       ]);
       alert(`Adjustment Complete: ${stockItem.name} stock adjusted to ${checkedVal} units.`);
     } else {
-      // If product exists in Catalog but not in physical stock list yet
       const catalogItem = productsCatalog.find(p => p.name === newAdjustment.productName);
       if (catalogItem) {
         setStock([
@@ -416,7 +436,8 @@ export default function App() {
             forecasted: checkedVal,
             cost: catalogItem.cost,
             lot: catalogItem.lot,
-            category: catalogItem.category
+            category: catalogItem.category,
+            image: catalogItem.image
           }
         ]);
         alert(`Adjustment Complete: Added initial ${checkedVal} units of ${catalogItem.name} to stock.`);
@@ -776,7 +797,7 @@ export default function App() {
                   <table className="w-full text-left border-collapse text-xs">
                     <thead>
                       <tr className="border-b text-primary" style={{ color: 'var(--color-primary-light)' }}>
-                        <th className="py-2.5 font-bold">Product Name</th>
+                        <th className="py-2.5 font-bold">Product Details</th>
                         <th className="py-2.5 font-bold">Category</th>
                         <th className="py-2.5 font-bold">Location</th>
                         <th className="py-2.5 font-bold">Lot ID</th>
@@ -789,7 +810,16 @@ export default function App() {
                     <tbody>
                       {stock.filter(s => s.name.toLowerCase().includes(searchQuery.toLowerCase())).map(item => (
                         <tr key={item.id} className="border-b hover:bg-glass">
-                          <td className="py-3 font-semibold text-secondary-deep">{item.name}</td>
+                          <td className="py-3 font-semibold text-secondary-deep flex items-center gap-2">
+                            {item.image ? (
+                              <img src={item.image} alt={item.name} className="w-8 h-8 rounded-md object-cover border" />
+                            ) : (
+                              <div className="w-8 h-8 rounded-md bg-primary-10 text-primary flex items-center justify-center border">
+                                <Package className="w-4 h-4" />
+                              </div>
+                            )}
+                            <span>{item.name}</span>
+                          </td>
                           <td className="py-3 text-muted">{item.category}</td>
                           <td className="py-3"><span className="badge badge-info">{item.location}</span></td>
                           <td className="py-3 font-mono">{item.lot}</td>
@@ -1153,6 +1183,26 @@ export default function App() {
                 />
               </div>
 
+              {/* Product Picture upload input */}
+              <div className="p-3 border rounded-xl bg-glass flex items-center gap-4">
+                <div className="icon-wrapper bg-primary-10 text-primary w-12 h-12 rounded-lg border flex items-center justify-center overflow-hidden shrink-0">
+                  {newProduct.image ? (
+                    <img src={newProduct.image} alt="Preview" className="w-full h-full object-cover" />
+                  ) : (
+                    <ImageIcon className="w-5 h-5" />
+                  )}
+                </div>
+                <div className="flex-col gap-1 w-full">
+                  <label className="text-[9px] text-secondary font-bold uppercase tracking-wider block">Product Image Upload</label>
+                  <input 
+                    type="file" 
+                    accept="image/*"
+                    onChange={handleProductImageChange}
+                    className="text-[10px] text-muted file:mr-2 file:py-1 file:px-2.5 file:rounded-md file:border-0 file:text-[10px] file:font-semibold file:bg-primary-10 file:text-primary cursor-pointer w-full"
+                  />
+                </div>
+              </div>
+
               <div className="grid grid-2 gap-4">
                 <div>
                   <label className="text-[10px] text-secondary font-semibold uppercase tracking-wider block mb-1">Category</label>
@@ -1169,7 +1219,7 @@ export default function App() {
                   </select>
                 </div>
                 <div>
-                  <label className="text-[10px] text-secondary font-semibold uppercase tracking-wider block mb-1">Unit Value / Cost (₹)</label>
+                  <label className="text-[10px] text-secondary font-semibold uppercase tracking-wider block mb-1">Unit Cost (₹)</label>
                   <input 
                     type="number" 
                     value={newProduct.cost}
