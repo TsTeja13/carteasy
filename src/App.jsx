@@ -31,10 +31,19 @@ import {
   Layers3,
   Calendar,
   AlertCircle,
-  Plus
+  Plus,
+  HelpCircle,
+  Sliders
 } from 'lucide-react';
 
-// Odoo standard demo data for "Load Demo Data" option
+// Master Product Catalog Demo Data
+const DEMO_CATALOG = [
+  { id: 'p1', name: 'iPhone 15 Pro Max (256GB)', category: 'Electronics', cost: 95000, lot: 'LOT-IPH-99', location: 'WH/Stock/A1' },
+  { id: 'p2', name: 'MacBook Pro M3 Max (16-inch)', category: 'Electronics', cost: 245000, lot: 'LOT-MAC-12', location: 'WH/Stock/B3' },
+  { id: 'p3', name: 'Ergonomic Office Desk Chair', category: 'Furniture', cost: 12500, lot: 'LOT-CHR-05', location: 'WH/Stock/C1' },
+  { id: 'p4', name: 'Logitech MX Master 3S Mouse', category: 'Accessories', cost: 8500, lot: 'LOT-MOUS-44', location: 'WH/Stock/D2' }
+];
+
 const DEMO_STOCK = [
   { id: 'st1', name: 'iPhone 15 Pro Max (256GB)', location: 'WH/Stock/A1', onHand: 120, forecasted: 120, cost: 95000, lot: 'LOT-IPH-99', category: 'Electronics' },
   { id: 'st2', name: 'MacBook Pro M3 Max (16-inch)', location: 'WH/Stock/B3', onHand: 45, forecasted: 45, cost: 245000, lot: 'LOT-MAC-12', category: 'Electronics' },
@@ -59,11 +68,13 @@ const DEMO_REORDER_RULES = [
 
 export default function App() {
   // Starts completely EMPTY by default, just like newly created Odoo ERP instances
+  const [productsCatalog, setProductsCatalog] = useState([]);
   const [stock, setStock] = useState([]);
   const [receipts, setReceipts] = useState([]);
   const [deliveries, setDeliveries] = useState([]);
   const [reorderRules, setReorderRules] = useState([]);
   const [scrapLogs, setScrapLogs] = useState([]);
+  const [adjustmentLogs, setAdjustmentLogs] = useState([]);
   
   // App navigation
   const [activeTab, setActiveTab] = useState('dashboard');
@@ -86,19 +97,20 @@ export default function App() {
   const [showReceiptModal, setShowReceiptModal] = useState(false);
   const [showDeliveryModal, setShowDeliveryModal] = useState(false);
   const [showReorderModal, setShowReorderModal] = useState(false);
+  const [showAdjustmentModal, setShowAdjustmentModal] = useState(false);
 
   // Form input states
   const [newProduct, setNewProduct] = useState({ name: '', category: 'Electronics', location: 'WH/Stock/A1', cost: '', lot: '', onHand: '0' });
   const [newReceipt, setNewReceipt] = useState({ vendor: '', item: '', qty: '', cost: '' });
   const [newDelivery, setNewDelivery] = useState({ customer: '', item: '', qty: '' });
   const [newReorderRule, setNewReorderRule] = useState({ name: '', minQty: '', maxQty: '' });
+  const [newAdjustment, setNewAdjustment] = useState({ productName: '', checkedQty: '' });
 
-  // 1. Process Receipt ( incoming stock validation )
+  // 1. Process Receipt
   const validateReceipt = (id) => {
     const rec = receipts.find(r => r.id === id);
     if (!rec) return;
 
-    // Check if item exists in stock
     const existing = stock.find(s => s.name === rec.item);
     let updatedStock = [...stock];
 
@@ -107,21 +119,22 @@ export default function App() {
         s.name === rec.item ? { ...s, onHand: s.onHand + rec.qty, forecasted: s.forecasted + rec.qty } : s
       );
     } else {
+      const catalogItem = productsCatalog.find(p => p.name === rec.item);
       updatedStock.push({
         id: 'st_' + Date.now(),
         name: rec.item,
-        location: 'WH/Stock/Temp-Bay',
+        location: catalogItem ? catalogItem.location : 'WH/Stock/Temp-Bay',
         onHand: rec.qty,
         forecasted: rec.qty,
         cost: rec.cost,
-        lot: 'LOT-NEW-' + Math.floor(100 + Math.random() * 900),
-        category: 'Hardware'
+        lot: catalogItem ? catalogItem.lot : ('LOT-NEW-' + Math.floor(100 + Math.random() * 900)),
+        category: catalogItem ? catalogItem.category : 'Hardware'
       });
     }
 
     setStock(updatedStock);
     setReceipts(receipts.filter(r => r.id !== id));
-    alert(`Receipt Processed: ${rec.qty} units of ${rec.item} received into physical stock.`);
+    alert(`Receipt Validated: Added ${rec.qty} units of ${rec.item} to WH/Stock.`);
   };
 
   // 2. Process Delivery step-by-step (Pick, Pack, Ship)
@@ -139,7 +152,7 @@ export default function App() {
     if (nextStep === 'Shipped') {
       const stockItem = stock.find(s => s.name === del.item);
       if (!stockItem || stockItem.onHand < del.qty) {
-        alert(`Error: Insufficient stock of ${del.item} in warehouse to complete shipment!`);
+        alert(`Error: Insufficient stock of ${del.item} to complete shipping!`);
         return;
       }
 
@@ -148,13 +161,13 @@ export default function App() {
       ));
 
       setDeliveries(deliveries.filter(d => d.id !== id));
-      alert(`Delivery Complete: ${del.qty} units of ${del.item} dispatched to ${del.customer}.`);
+      alert(`Dispatched Order: ${del.qty} units of ${del.item} sent to ${del.customer}.`);
     } else {
       setDeliveryStep({ ...deliveryStep, [id]: nextStep });
     }
   };
 
-  // 3. Move items to Scrap Location (Waste management)
+  // 3. Move items to Scrap Location
   const handleScrap = (e) => {
     e.preventDefault();
     if (!scrapProduct) {
@@ -166,7 +179,7 @@ export default function App() {
 
     const item = stock.find(s => s.id === scrapProduct);
     if (!item || item.onHand < qty) {
-      alert('Error: Insufficient stock to allocate to scrap!');
+      alert('Error: Insufficient stock available in warehouse to allocate to scrap!');
       return;
     }
 
@@ -185,7 +198,7 @@ export default function App() {
     };
     setScrapLogs([newLog, ...scrapLogs]);
     setScrapQty('');
-    alert(`Audit Warning: ${qty} units of ${item.name} relocated to Virtual Scrap Location.`);
+    alert(`Scrap Logged: ${qty} units of ${item.name} relocated to Scrap.`);
   };
 
   // 4. Lot Traceability lookup
@@ -220,15 +233,18 @@ export default function App() {
 
     reorderRules.forEach(rule => {
       const stockItem = stock.find(s => s.name === rule.name);
-      if (stockItem && stockItem.onHand < rule.minQty) {
+      const currentQty = stockItem ? stockItem.onHand : 0;
+      
+      if (currentQty < rule.minQty) {
         triggeredCount++;
+        const catalogItem = productsCatalog.find(p => p.name === rule.name);
         newReceipts.push({
           id: 'AUTO-REC-' + Math.floor(100 + Math.random() * 900),
           vendor: 'System Automated Replenishment',
           item: rule.name,
-          qty: rule.maxQty - stockItem.onHand,
+          qty: rule.maxQty - currentQty,
           unit: 'units',
-          cost: stockItem.cost,
+          cost: catalogItem ? catalogItem.cost : 1000,
           status: 'Triggered by Scheduler'
         });
       }
@@ -236,9 +252,9 @@ export default function App() {
 
     if (triggeredCount > 0) {
       setReceipts(newReceipts);
-      alert(`Scheduler Action: ${triggeredCount} auto-replenishment receipts drafted successfully!`);
+      alert(`Scheduler Action: ${triggeredCount} replenishment receipts generated automatically!`);
     } else {
-      alert('Scheduler Action: All stock quantities are optimal.');
+      alert('Scheduler Action: All stock quantities optimal.');
     }
   };
 
@@ -251,22 +267,38 @@ export default function App() {
     }
     const costVal = parseFloat(newProduct.cost);
     const qtyVal = parseFloat(newProduct.onHand) || 0;
-    
-    const newEntry = {
-      id: 'st_' + Date.now(),
-      name: newProduct.name,
-      location: newProduct.location || 'WH/Stock/A1',
-      onHand: qtyVal,
-      forecasted: qtyVal,
-      cost: costVal,
-      lot: newProduct.lot || ('LOT-' + newProduct.name.substring(0,3).toUpperCase() + '-' + Math.floor(10 + Math.random()*90)),
-      category: newProduct.category
-    };
+    const lotId = newProduct.lot || ('LOT-' + newProduct.name.substring(0,3).toUpperCase() + '-' + Math.floor(100 + Math.random()*900));
 
-    setStock([...stock, newEntry]);
+    // Register in Master Product Catalog
+    const newCatalogEntry = {
+      id: 'p_' + Date.now(),
+      name: newProduct.name,
+      category: newProduct.category,
+      cost: costVal,
+      lot: lotId,
+      location: newProduct.location || 'WH/Stock/A1'
+    };
+    
+    // Register in physical stock if initial qty > 0
+    let updatedStock = [...stock];
+    if (qtyVal > 0) {
+      updatedStock.push({
+        id: 'st_' + Date.now(),
+        name: newProduct.name,
+        location: newProduct.location || 'WH/Stock/A1',
+        onHand: qtyVal,
+        forecasted: qtyVal,
+        cost: costVal,
+        lot: lotId,
+        category: newProduct.category
+      });
+    }
+
+    setProductsCatalog([...productsCatalog, newCatalogEntry]);
+    setStock(updatedStock);
     setShowProductModal(false);
     setNewProduct({ name: '', category: 'Electronics', location: 'WH/Stock/A1', cost: '', lot: '', onHand: '0' });
-    alert(`Product Created: ${newEntry.name} registered in database.`);
+    alert(`Product Created: ${newCatalogEntry.name} added to Product Catalog.`);
   };
 
   const handleCreateReceipt = (e) => {
@@ -291,7 +323,7 @@ export default function App() {
     setReceipts([...receipts, newEntry]);
     setShowReceiptModal(false);
     setNewReceipt({ vendor: '', item: '', qty: '', cost: '' });
-    alert(`Receipt Created: Intake order ${newEntry.id} is pending verification.`);
+    alert(`Receipt Drafted: Incoming order ${newEntry.id} is created.`);
   };
 
   const handleCreateDelivery = (e) => {
@@ -314,7 +346,7 @@ export default function App() {
     setDeliveries([...deliveries, newEntry]);
     setShowDeliveryModal(false);
     setNewDelivery({ customer: '', item: '', qty: '' });
-    alert(`Delivery Created: Outbound order ${newEntry.id} added to shipping queue.`);
+    alert(`Delivery Drafted: Outbound order ${newEntry.id} added to shipping queue.`);
   };
 
   const handleCreateReorderRule = (e) => {
@@ -338,28 +370,86 @@ export default function App() {
     setReorderRules([...reorderRules, newEntry]);
     setShowReorderModal(false);
     setNewReorderRule({ name: '', minQty: '', maxQty: '' });
-    alert(`Reordering Rule created for ${newEntry.name}.`);
+    alert(`Reordering Rule configured for ${newEntry.name}.`);
   };
 
-  // Demo Data Actions (Load Demo / Clear All)
+  // 7. Inventory Adjustments Handler (Cyclic counting)
+  const handleInventoryAdjustment = (e) => {
+    e.preventDefault();
+    if (!newAdjustment.productName || !newAdjustment.checkedQty) {
+      alert('Please fill out all required fields.');
+      return;
+    }
+    const checkedVal = parseFloat(newAdjustment.checkedQty);
+    const stockItem = stock.find(s => s.name === newAdjustment.productName);
+
+    if (stockItem) {
+      const oldQty = stockItem.onHand;
+      const difference = checkedVal - oldQty;
+
+      setStock(stock.map(s => 
+        s.name === newAdjustment.productName ? { ...s, onHand: checkedVal, forecasted: checkedVal } : s
+      ));
+
+      setAdjustmentLogs([
+        {
+          id: 'ADJ_' + Date.now(),
+          productName: stockItem.name,
+          difference,
+          finalQty: checkedVal,
+          date: new Date().toLocaleTimeString()
+        },
+        ...adjustmentLogs
+      ]);
+      alert(`Adjustment Complete: ${stockItem.name} stock adjusted to ${checkedVal} units.`);
+    } else {
+      // If product exists in Catalog but not in physical stock list yet
+      const catalogItem = productsCatalog.find(p => p.name === newAdjustment.productName);
+      if (catalogItem) {
+        setStock([
+          ...stock,
+          {
+            id: 'st_' + Date.now(),
+            name: catalogItem.name,
+            location: catalogItem.location,
+            onHand: checkedVal,
+            forecasted: checkedVal,
+            cost: catalogItem.cost,
+            lot: catalogItem.lot,
+            category: catalogItem.category
+          }
+        ]);
+        alert(`Adjustment Complete: Added initial ${checkedVal} units of ${catalogItem.name} to stock.`);
+      }
+    }
+
+    setShowAdjustmentModal(false);
+    setNewAdjustment({ productName: '', checkedQty: '' });
+  };
+
+  // Demo Data Actions
   const loadDemoData = () => {
+    setProductsCatalog(DEMO_CATALOG);
     setStock(DEMO_STOCK);
     setReceipts(DEMO_RECEIPTS);
     setDeliveries(DEMO_DELIVERIES);
     setReorderRules(DEMO_REORDER_RULES);
     setScrapLogs([]);
+    setAdjustmentLogs([]);
     setTraceResult(null);
     alert('Demo database loaded successfully.');
   };
 
   const clearAllData = () => {
+    setProductsCatalog([]);
     setStock([]);
     setReceipts([]);
     setDeliveries([]);
     setReorderRules([]);
     setScrapLogs([]);
+    setAdjustmentLogs([]);
     setTraceResult(null);
-    alert('Database cleared. Application reset to fresh empty setup.');
+    alert('Database cleared. Application reset.');
   };
 
   // Calculated Live Valuations
@@ -405,7 +495,7 @@ export default function App() {
           <button className="btn btn-primary btn-sm w-full py-1.5" onClick={loadDemoData}>
             Load Demo Data
           </button>
-          <button className="btn btn-outline btn-sm w-full py-1.5" onClick={clearAllData}>
+          <button className="btn btn-outline btn-sm w-full py-1.5 text-danger" onClick={clearAllData}>
             Clear Database
           </button>
         </div>
@@ -427,9 +517,14 @@ export default function App() {
             >
               {mobileMenuOpen ? <X className="icon-sm" /> : <Menu className="icon-sm" />}
             </button>
-            <h2 className="header-title capitalize text-primary font-bold">
-              {navItems.find(item => item.id === activeTab)?.label}
-            </h2>
+            {/* Odoo style Breadcrumb title */}
+            <div className="flex items-center gap-2 text-xs">
+              <span className="text-muted cursor-pointer hover:underline" onClick={() => setActiveTab('dashboard')}>Inventory</span>
+              <span className="text-muted">/</span>
+              <span className="font-bold text-primary capitalize" style={{ color: 'var(--color-primary-light)' }}>
+                {navItems.find(item => item.id === activeTab)?.label}
+              </span>
+            </div>
           </div>
 
           <div className="header-actions">
@@ -520,14 +615,20 @@ export default function App() {
                 {/* Receipts Kanban Card */}
                 <div className="glass-card p-6 flex-col flex-between h-[210px] border-l-4" style={{ borderColor: 'var(--color-primary-light)' }}>
                   <div className="flex-col gap-1">
-                    <h3 className="h3 font-bold text-secondary-deep uppercase tracking-tight">Receipts Queue</h3>
+                    <h3 className="h3 font-bold text-secondary-deep uppercase tracking-tight">Receipts</h3>
                     <p className="text-xs text-muted">Incoming shipments waiting in intake bay</p>
                     <span className="text-3xl font-black mt-4 block text-primary" style={{ color: 'var(--color-primary-light)' }}>
                       {receipts.length} TO PROCESS
                     </span>
                   </div>
                   <div className="flex gap-2 w-full mt-4">
-                    <button className="btn btn-primary btn-xs flex-1" onClick={() => setShowReceiptModal(true)}>
+                    <button className="btn btn-primary btn-xs flex-1" onClick={() => {
+                      if (productsCatalog.length === 0) {
+                        alert('Create at least one product template first or load demo data!');
+                        return;
+                      }
+                      setShowReceiptModal(true);
+                    }}>
                       <Plus className="w-3.5 h-3.5 mr-1" /> New Receipt
                     </button>
                     <button className="btn btn-outline btn-xs flex-1" onClick={() => setActiveTab('receipts')}>
@@ -539,14 +640,20 @@ export default function App() {
                 {/* Deliveries Kanban Card */}
                 <div className="glass-card p-6 flex-col flex-between h-[210px] border-l-4 border-success">
                   <div className="flex-col gap-1">
-                    <h3 className="h3 font-bold text-secondary-deep uppercase tracking-tight">Deliveries Queue</h3>
+                    <h3 className="h3 font-bold text-secondary-deep uppercase tracking-tight">Deliveries</h3>
                     <p className="text-xs text-muted">Outgoing shipments to regional retail hubs</p>
                     <span className="text-3xl font-black mt-4 block text-success">
                       {deliveries.length} TO SHIP
                     </span>
                   </div>
                   <div className="flex gap-2 w-full mt-4">
-                    <button className="btn btn-success btn-xs flex-1" onClick={() => setShowDeliveryModal(true)}>
+                    <button className="btn btn-success btn-xs flex-1" onClick={() => {
+                      if (productsCatalog.length === 0) {
+                        alert('Create at least one product template first or load demo data!');
+                        return;
+                      }
+                      setShowDeliveryModal(true);
+                    }}>
                       <Plus className="w-3.5 h-3.5 mr-1" /> New Delivery
                     </button>
                     <button className="btn btn-outline btn-xs flex-1" onClick={() => setActiveTab('deliveries')}>
@@ -558,7 +665,7 @@ export default function App() {
                 {/* Scrap Card */}
                 <div className="glass-card p-6 flex-col flex-between h-[210px] border-l-4 border-danger">
                   <div className="flex-col gap-1">
-                    <h3 className="h3 font-bold text-secondary-deep uppercase tracking-tight">Scrap & Damaged</h3>
+                    <h3 className="h3 font-bold text-secondary-deep uppercase tracking-tight">Scrap Ledger</h3>
                     <p className="text-xs text-muted">Relocate damaged stock to virtual loss account</p>
                     <span className="text-3xl font-black mt-4 block text-danger">
                       {scrapLogs.length} AUDITS LOGGED
@@ -591,7 +698,10 @@ export default function App() {
                     <ChevronRight className="w-6 h-6 animate-pulse" />
                   </div>
 
-                  <div className="flowchart-node cursor-pointer" onClick={() => setSelectedFlowNode('warehouse')}>
+                  <div 
+                    className={`flowchart-node cursor-pointer ${selectedFlowNode === 'warehouse' ? 'active' : ''}`}
+                    onClick={() => setSelectedFlowNode('warehouse')}
+                  >
                     <Boxes className="w-6 h-6 mx-auto mb-1 text-primary" style={{ color: 'var(--color-primary-light)' }} />
                     <div className="font-bold text-xs text-secondary-deep">WH/Stock Location</div>
                     <div className="text-[10px] text-muted mt-1">Physical Shelf Storage</div>
@@ -633,18 +743,27 @@ export default function App() {
           {/* TAB 2: INVENTORY VALUATION LEDGER */}
           {activeTab === 'stock' && (
             <div className="glass-card p-5 fade-in">
-              <div className="flex justify-between items-center mb-4 flex-wrap gap-2">
-                <div className="flex gap-3 items-center">
+              <div className="flex justify-between items-center mb-4 flex-wrap gap-3">
+                <div className="flex gap-2.5 items-center flex-wrap">
                   <h3 className="h4 font-bold text-secondary-deep">Inventory Valuation Ledger</h3>
                   <button className="btn btn-primary btn-xs flex items-center gap-1" onClick={() => setShowProductModal(true)}>
                     <Plus className="w-3.5 h-3.5" /> Create Product
+                  </button>
+                  <button className="btn btn-outline btn-xs flex items-center gap-1.5" onClick={() => {
+                    if (productsCatalog.length === 0) {
+                      alert('Create at least one product template first or load demo data!');
+                      return;
+                    }
+                    setShowAdjustmentModal(true);
+                  }}>
+                    <Sliders className="w-3 h-3 text-primary" style={{ color: 'var(--color-primary-light)' }} /> Cyclic Count Adjustment
                   </button>
                 </div>
                 <div className="relative">
                   <Search className="absolute left-2.5 top-2.5 text-muted icon-xs" />
                   <input 
                     type="text" 
-                    placeholder="Search products..." 
+                    placeholder="Search stock..." 
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     className="form-input text-xs pl-8 h-8 py-1"
@@ -688,6 +807,26 @@ export default function App() {
                   No products in warehouse registry. Click "Create Product" or "Load Demo Data" from sidebar to begin.
                 </div>
               )}
+
+              {/* Adjustments audit trail display */}
+              {adjustmentLogs.length > 0 && (
+                <div className="mt-8 border-t pt-5">
+                  <h4 className="h4 font-bold text-secondary-deep mb-3">Recent Stock Adjustments Log</h4>
+                  <div className="flex-col gap-2">
+                    {adjustmentLogs.map(log => (
+                      <div key={log.id} className="p-3 border rounded-xl bg-glass flex justify-between items-center text-[11px]">
+                        <div>
+                          <strong>{log.productName}</strong> - Stock adjusted to {log.finalQty} units.
+                          <span className={`ml-2 font-bold ${log.difference >= 0 ? 'text-success' : 'text-danger'}`}>
+                            ({log.difference >= 0 ? `+${log.difference}` : log.difference} units shift)
+                          </span>
+                        </div>
+                        <span className="text-[10px] text-muted font-mono">{log.date}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
           )}
 
@@ -696,7 +835,13 @@ export default function App() {
             <div className="glass-card p-5 fade-in">
               <div className="flex justify-between items-center mb-4 flex-wrap gap-2">
                 <h3 className="h4 font-bold text-secondary-deep">Incoming Receipts Queue</h3>
-                <button className="btn btn-primary btn-sm flex items-center gap-1.5" onClick={() => setShowReceiptModal(true)}>
+                <button className="btn btn-primary btn-sm flex items-center gap-1.5" onClick={() => {
+                  if (productsCatalog.length === 0) {
+                    alert('Create at least one product template first or load demo data!');
+                    return;
+                  }
+                  setShowReceiptModal(true);
+                }}>
                   <Plus className="w-4 h-4" /> Create Receipt
                 </button>
               </div>
@@ -731,8 +876,14 @@ export default function App() {
             <div className="glass-card p-5 fade-in">
               <div className="flex justify-between items-center mb-4 flex-wrap gap-2">
                 <h3 className="h4 font-bold text-secondary-deep">Outgoing Shipments Queue</h3>
-                <button className="btn btn-success btn-sm flex items-center gap-1.5" onClick={() => setShowDeliveryModal(true)}>
-                  <Plus className="w-4 h-4" /> Create Delivery
+                <button className="btn btn-success btn-sm flex items-center gap-1.5" onClick={() => {
+                  if (productsCatalog.length === 0) {
+                    alert('Create at least one product template first or load demo data!');
+                    return;
+                  }
+                  setShowDeliveryModal(true);
+                }}>
+                  <Plus className="w-4 h-4" /> Create Delivery Order
                 </button>
               </div>
 
@@ -749,7 +900,7 @@ export default function App() {
                             Quantity to ship: {del.qty} units
                           </span>
                           
-                          {/* Stepper visualizer */}
+                          {/* Stepper */}
                           <div className="flex items-center gap-2 mt-3">
                             <span className={`badge text-[9px] ${currentStep === 'Ready' ? 'badge-primary' : 'badge-outline'}`}>Picked</span>
                             <ChevronRight className="w-3 h-3 text-muted" />
@@ -858,7 +1009,13 @@ export default function App() {
                     <h3 className="h4 font-bold text-secondary-deep">Auto-Replenishment Rules</h3>
                     <p className="text-xs text-muted">Scheduler automatically drafts purchase orders when stock levels hit minimum limits.</p>
                   </div>
-                  <button className="btn btn-primary btn-xs flex items-center gap-1" onClick={() => setShowReorderModal(true)}>
+                  <button className="btn btn-primary btn-xs flex items-center gap-1" onClick={() => {
+                    if (productsCatalog.length === 0) {
+                      alert('Create at least one product template first or load demo data!');
+                      return;
+                    }
+                    setShowReorderModal(true);
+                  }}>
                     <Plus className="w-3 h-3" /> New Rule
                   </button>
                 </div>
@@ -933,7 +1090,7 @@ export default function App() {
                   </button>
                 </form>
                 <div className="mt-4 border-t pt-3 text-[10px] text-muted">
-                  <strong>Available lot numbers in database:</strong> {stock.map(s => s.lot).join(', ') || 'No products registered yet.'}
+                  <strong>Available lot numbers in database:</strong> {stock.length > 0 ? stock.map(s => s.lot).join(', ') : 'No products registered yet.'}
                 </div>
               </div>
 
@@ -970,7 +1127,7 @@ export default function App() {
       </div>
 
       {/* ========================================== */}
-      {/* MODAL SYSTEM FOR MANUAL CREATION FORMS */}
+      {/* MODAL SYSTEMS FOR CREATION FORMS */}
       {/* ========================================== */}
 
       {/* 1. New Product Modal */}
@@ -978,7 +1135,7 @@ export default function App() {
         <div className="fixed inset-0 bg-dark-50 flex items-center justify-center p-4 z-[9999] fade-in">
           <div className="glass-card p-6 w-full max-w-md">
             <div className="flex justify-between items-center border-b pb-3 mb-4">
-              <h3 className="h3 font-bold text-secondary-deep">Create New ERP Product</h3>
+              <h3 className="h3 font-bold text-secondary-deep">Create Product Template</h3>
               <button onClick={() => setShowProductModal(false)} className="text-muted hover:text-danger">
                 <X className="w-5 h-5" />
               </button>
@@ -1012,7 +1169,7 @@ export default function App() {
                   </select>
                 </div>
                 <div>
-                  <label className="text-[10px] text-secondary font-semibold uppercase tracking-wider block mb-1">Unit Cost (₹)</label>
+                  <label className="text-[10px] text-secondary font-semibold uppercase tracking-wider block mb-1">Unit Value / Cost (₹)</label>
                   <input 
                     type="number" 
                     value={newProduct.cost}
@@ -1026,7 +1183,7 @@ export default function App() {
 
               <div className="grid grid-2 gap-4">
                 <div>
-                  <label className="text-[10px] text-secondary font-semibold uppercase tracking-wider block mb-1">Warehouse Location</label>
+                  <label className="text-[10px] text-secondary font-semibold uppercase tracking-wider block mb-1">Storage Shelf</label>
                   <input 
                     type="text" 
                     value={newProduct.location}
@@ -1036,7 +1193,7 @@ export default function App() {
                   />
                 </div>
                 <div>
-                  <label className="text-[10px] text-secondary font-semibold uppercase tracking-wider block mb-1">Initial Qty</label>
+                  <label className="text-[10px] text-secondary font-semibold uppercase tracking-wider block mb-1">Initial stock Qty</label>
                   <input 
                     type="number" 
                     value={newProduct.onHand}
@@ -1071,7 +1228,7 @@ export default function App() {
         <div className="fixed inset-0 bg-dark-50 flex items-center justify-center p-4 z-[9999] fade-in">
           <div className="glass-card p-6 w-full max-w-md">
             <div className="flex justify-between items-center border-b pb-3 mb-4">
-              <h3 className="h3 font-bold text-secondary-deep">Draft Incoming Intake Order</h3>
+              <h3 className="h3 font-bold text-secondary-deep">Create Incoming Intake Order</h3>
               <button onClick={() => setShowReceiptModal(false)} className="text-muted hover:text-danger">
                 <X className="w-5 h-5" />
               </button>
@@ -1090,19 +1247,19 @@ export default function App() {
               </div>
 
               <div>
-                <label className="text-[10px] text-secondary font-semibold uppercase tracking-wider block mb-1">Select Product</label>
+                <label className="text-[10px] text-secondary font-semibold uppercase tracking-wider block mb-1">Select Product Template</label>
                 <select 
                   value={newReceipt.item}
                   onChange={(e) => {
-                    const item = stock.find(s => s.name === e.target.value);
+                    const item = productsCatalog.find(p => p.name === e.target.value);
                     setNewReceipt({...newReceipt, item: e.target.value, cost: item ? item.cost : ''});
                   }}
                   className="form-input text-xs"
                   required
                 >
                   <option value="">-- Choose registered product --</option>
-                  {stock.map(s => (
-                    <option key={s.id} value={s.name}>{s.name} (Unit cost: ₹{s.cost})</option>
+                  {productsCatalog.map(p => (
+                    <option key={p.id} value={p.name}>{p.name} (Catalog cost: ₹{p.cost.toLocaleString()})</option>
                   ))}
                 </select>
               </div>
@@ -1145,7 +1302,7 @@ export default function App() {
         <div className="fixed inset-0 bg-dark-50 flex items-center justify-center p-4 z-[9999] fade-in">
           <div className="glass-card p-6 w-full max-w-md">
             <div className="flex justify-between items-center border-b pb-3 mb-4">
-              <h3 className="h3 font-bold text-secondary-deep">Draft Outbound Delivery</h3>
+              <h3 className="h3 font-bold text-secondary-deep">Create Outbound Delivery</h3>
               <button onClick={() => setShowDeliveryModal(false)} className="text-muted hover:text-danger">
                 <X className="w-5 h-5" />
               </button>
@@ -1164,7 +1321,7 @@ export default function App() {
               </div>
 
               <div>
-                <label className="text-[10px] text-secondary font-semibold uppercase tracking-wider block mb-1">Select Product</label>
+                <label className="text-[10px] text-secondary font-semibold uppercase tracking-wider block mb-1">Select Product Template</label>
                 <select 
                   value={newDelivery.item}
                   onChange={(e) => setNewDelivery({...newDelivery, item: e.target.value})}
@@ -1172,9 +1329,13 @@ export default function App() {
                   required
                 >
                   <option value="">-- Choose product --</option>
-                  {stock.map(s => (
-                    <option key={s.id} value={s.name}>{s.name} (On-hand: {s.onHand} units)</option>
-                  ))}
+                  {productsCatalog.map(p => {
+                    const inStockItem = stock.find(s => s.name === p.name);
+                    const qtyOnHand = inStockItem ? inStockItem.onHand : 0;
+                    return (
+                      <option key={p.id} value={p.name}>{p.name} (In-Stock: {qtyOnHand} units)</option>
+                    );
+                  })}
                 </select>
               </div>
 
@@ -1210,7 +1371,7 @@ export default function App() {
             </div>
             <form onSubmit={handleCreateReorderRule} className="flex-col gap-4">
               <div>
-                <label className="text-[10px] text-secondary font-semibold uppercase tracking-wider block mb-1">Select Product</label>
+                <label className="text-[10px] text-secondary font-semibold uppercase tracking-wider block mb-1">Select Product Template</label>
                 <select 
                   value={newReorderRule.name}
                   onChange={(e) => setNewReorderRule({...newReorderRule, name: e.target.value})}
@@ -1218,8 +1379,8 @@ export default function App() {
                   required
                 >
                   <option value="">-- Choose product --</option>
-                  {stock.map(s => (
-                    <option key={s.id} value={s.name}>{s.name}</option>
+                  {productsCatalog.map(p => (
+                    <option key={p.id} value={p.name}>{p.name}</option>
                   ))}
                 </select>
               </div>
@@ -1251,6 +1412,59 @@ export default function App() {
 
               <button type="submit" className="btn btn-primary w-full mt-2">
                 Save Reordering Rule
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* 5. Inventory Adjustment Modal */}
+      {showAdjustmentModal && (
+        <div className="fixed inset-0 bg-dark-50 flex items-center justify-center p-4 z-[9999] fade-in">
+          <div className="glass-card p-6 w-full max-w-md">
+            <div className="flex justify-between items-center border-b pb-3 mb-4">
+              <h3 className="h3 font-bold text-secondary-deep">Physical Stock Count Adjustment</h3>
+              <button onClick={() => setShowAdjustmentModal(false)} className="text-muted hover:text-danger">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <form onSubmit={handleInventoryAdjustment} className="flex-col gap-4">
+              <div>
+                <label className="text-[10px] text-secondary font-semibold uppercase tracking-wider block mb-1">Select Product Template</label>
+                <select 
+                  value={newAdjustment.productName}
+                  onChange={(e) => {
+                    const item = stock.find(s => s.name === e.target.value);
+                    setNewAdjustment({...newAdjustment, productName: e.target.value, checkedQty: item ? item.onHand : '0'});
+                  }}
+                  className="form-input text-xs"
+                  required
+                >
+                  <option value="">-- Choose product --</option>
+                  {productsCatalog.map(p => {
+                    const inStockItem = stock.find(s => s.name === p.name);
+                    const qtyOnHand = inStockItem ? inStockItem.onHand : 0;
+                    return (
+                      <option key={p.id} value={p.name}>{p.name} (Current Stock: {qtyOnHand} units)</option>
+                    );
+                  })}
+                </select>
+              </div>
+
+              <div>
+                <label className="text-[10px] text-secondary font-semibold uppercase tracking-wider block mb-1">Actual Checked Physical Quantity (Units)</label>
+                <input 
+                  type="number" 
+                  value={newAdjustment.checkedQty}
+                  onChange={(e) => setNewAdjustment({...newAdjustment, checkedQty: e.target.value})}
+                  placeholder="e.g. 150"
+                  className="form-input text-xs"
+                  required
+                />
+              </div>
+
+              <button type="submit" className="btn btn-primary w-full mt-2">
+                Apply Stock Adjustment
               </button>
             </form>
           </div>
