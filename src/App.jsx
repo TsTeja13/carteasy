@@ -35,7 +35,8 @@ import {
   HelpCircle,
   Sliders,
   Image as ImageIcon,
-  FolderOpen
+  FolderOpen,
+  LayoutGrid
 } from 'lucide-react';
 
 // Demo product images
@@ -74,20 +75,6 @@ const DEMO_REORDER_RULES = [
   { id: 'rr2', name: 'MacBook Pro M3 Max (16-inch)', minQty: 10, maxQty: 50, status: 'Optimal' }
 ];
 
-// Odoo standard Projects & Tasks demo data
-const DEMO_PROJECTS = [
-  { id: 'proj1', name: 'Q3 Hardware Refresh', description: 'Deploying new client laptops & tech setups' },
-  { id: 'proj2', name: 'Logistics Warehouse Expansion', description: 'Setting up aisle slots and automation routes' }
-];
-
-const DEMO_TASKS = [
-  { id: 't1', projectId: 'proj1', title: 'Verify MacBook inventory count', stage: 'Done', priority: 'High' },
-  { id: 't2', projectId: 'proj1', title: 'Setup reordering triggers for mice', stage: 'In Progress', priority: 'Medium' },
-  { id: 't3', projectId: 'proj1', title: 'Distribute iPhone stock to retail channels', stage: 'To Do', priority: 'Low' },
-  { id: 't4', projectId: 'proj2', title: 'Install barcode scanners at WH/Stock/D2', stage: 'In Progress', priority: 'High' },
-  { id: 't5', projectId: 'proj2', title: 'Conduct safety audit of aisle slots', stage: 'To Do', priority: 'Low' }
-];
-
 export default function App() {
   // Starts completely EMPTY by default, just like newly created Odoo ERP instances
   const [productsCatalog, setProductsCatalog] = useState([]);
@@ -97,11 +84,6 @@ export default function App() {
   const [reorderRules, setReorderRules] = useState([]);
   const [scrapLogs, setScrapLogs] = useState([]);
   const [adjustmentLogs, setAdjustmentLogs] = useState([]);
-  
-  // Projects & Tasks state variables
-  const [projects, setProjects] = useState([]);
-  const [tasks, setTasks] = useState([]);
-  const [selectedProjectId, setSelectedProjectId] = useState('');
 
   // App navigation
   const [activeTab, setActiveTab] = useState('dashboard');
@@ -125,10 +107,6 @@ export default function App() {
   const [showDeliveryModal, setShowDeliveryModal] = useState(false);
   const [showReorderModal, setShowReorderModal] = useState(false);
   const [showAdjustmentModal, setShowAdjustmentModal] = useState(false);
-  
-  // Project & Task Modals
-  const [showProjectModal, setShowProjectModal] = useState(false);
-  const [showTaskModal, setShowTaskModal] = useState(false);
 
   // Form input states
   const [newProduct, setNewProduct] = useState({ name: '', category: 'Electronics', location: 'WH/Stock/A1', cost: '', lot: '', onHand: '0', image: '' });
@@ -136,10 +114,6 @@ export default function App() {
   const [newDelivery, setNewDelivery] = useState({ customer: '', item: '', qty: '' });
   const [newReorderRule, setNewReorderRule] = useState({ name: '', minQty: '', maxQty: '' });
   const [newAdjustment, setNewAdjustment] = useState({ productName: '', checkedQty: '' });
-  
-  // Project/Task inputs
-  const [newProject, setNewProject] = useState({ name: '', description: '' });
-  const [newTask, setNewTask] = useState({ title: '', priority: 'Low' });
 
   // 1. Process Receipt
   const validateReceipt = (id) => {
@@ -474,55 +448,6 @@ export default function App() {
     setNewAdjustment({ productName: '', checkedQty: '' });
   };
 
-  // 8. Projects & Task Creation Handlers
-  const handleCreateProject = (e) => {
-    e.preventDefault();
-    if (!newProject.name) return;
-
-    const newProj = {
-      id: 'proj_' + Date.now(),
-      name: newProject.name,
-      description: newProject.description || 'No description provided.'
-    };
-
-    setProjects([...projects, newProj]);
-    setSelectedProjectId(newProj.id);
-    setShowProjectModal(false);
-    setNewProject({ name: '', description: '' });
-    alert(`Project Created: "${newProj.name}" added to Odoo Project module.`);
-  };
-
-  const handleCreateTask = (e) => {
-    e.preventDefault();
-    if (!newTask.title || !selectedProjectId) return;
-
-    const newTaskEntry = {
-      id: 'task_' + Date.now(),
-      projectId: selectedProjectId,
-      title: newTask.title,
-      stage: 'To Do',
-      priority: newTask.priority
-    };
-
-    setTasks([...tasks, newTaskEntry]);
-    setShowTaskModal(false);
-    setNewTask({ title: '', priority: 'Low' });
-    alert(`Task Created: "${newTaskEntry.title}" registered.`);
-  };
-
-  // Move task stage (To Do -> In Progress -> Done)
-  const advanceTaskStage = (taskId) => {
-    setTasks(tasks.map(t => {
-      if (t.id === taskId) {
-        let nextStage = 'To Do';
-        if (t.stage === 'To Do') nextStage = 'In Progress';
-        else if (t.stage === 'In Progress') nextStage = 'Done';
-        return { ...t, stage: nextStage };
-      }
-      return t;
-    }));
-  };
-
   // Demo Data Actions
   const loadDemoData = () => {
     setProductsCatalog(DEMO_CATALOG);
@@ -530,12 +455,6 @@ export default function App() {
     setReceipts(DEMO_RECEIPTS);
     setDeliveries(DEMO_DELIVERIES);
     setReorderRules(DEMO_REORDER_RULES);
-    
-    // Load projects & tasks
-    setProjects(DEMO_PROJECTS);
-    setTasks(DEMO_TASKS);
-    setSelectedProjectId(DEMO_PROJECTS[0].id);
-
     setScrapLogs([]);
     setAdjustmentLogs([]);
     setTraceResult(null);
@@ -548,9 +467,6 @@ export default function App() {
     setReceipts([]);
     setDeliveries([]);
     setReorderRules([]);
-    setProjects([]);
-    setTasks([]);
-    setSelectedProjectId('');
     setScrapLogs([]);
     setAdjustmentLogs([]);
     setTraceResult(null);
@@ -567,13 +483,13 @@ export default function App() {
 
   const navItems = [
     { id: 'dashboard', label: 'Overview Dashboard', icon: Layers },
+    { id: 'products_list', label: 'Products Catalog', icon: LayoutGrid },
     { id: 'stock', label: 'Inventory Valuation', icon: Boxes },
     { id: 'receipts', label: 'Receipts Queue', icon: Download },
     { id: 'deliveries', label: 'Deliveries Queue', icon: Upload },
     { id: 'scrap', label: 'Scrap Ledger', icon: Trash2 },
     { id: 'reorder', label: 'Reordering Rules', icon: RefreshCw },
-    { id: 'trace', label: 'Lot Traceability', icon: Search },
-    { id: 'projects', label: 'Projects & Tasks', icon: FolderOpen }
+    { id: 'trace', label: 'Lot Traceability', icon: Search }
   ];
 
   const renderContent = () => {
@@ -754,15 +670,74 @@ export default function App() {
           </div>
         );
 
+      case 'products_list':
+        return (
+          <div className="flex-col gap-6 fade-in">
+            {/* Products Master Grid Control */}
+            <div className="flex justify-between items-center flex-wrap gap-3">
+              <div className="flex gap-2.5 items-center">
+                <h3 className="h4 font-bold text-secondary-deep">Registered Product Templates</h3>
+                <button className="btn btn-primary btn-xs flex items-center gap-1" onClick={() => setShowProductModal(true)}>
+                  <Plus className="w-3.5 h-3.5" /> Create Product Template
+                </button>
+              </div>
+              <div className="relative">
+                <Search className="absolute left-2.5 top-2.5 text-muted icon-xs" />
+                <input 
+                  type="text" 
+                  placeholder="Search catalog..." 
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  className="form-input text-xs pl-8 h-8 py-1 w-[200px]"
+                />
+              </div>
+            </div>
+
+            {productsCatalog.length > 0 ? (
+              <div className="grid grid-4 gap-6">
+                {productsCatalog.filter(p => p.name.toLowerCase().includes(searchQuery.toLowerCase())).map(product => {
+                  const stockItem = stock.find(s => s.name === product.name);
+                  const qtyOnHand = stockItem ? stockItem.onHand : 0;
+                  return (
+                    <div key={product.id} className="glass-card p-4 flex flex-col justify-between gap-4 h-[250px] relative">
+                      {/* Category tag */}
+                      <span className="absolute top-2 right-2 badge badge-primary text-[8px]">{product.category}</span>
+                      
+                      {/* Product Visual Photo container */}
+                      <div className="w-full h-[110px] rounded-lg bg-glass border flex items-center justify-center overflow-hidden shrink-0">
+                        {product.image ? (
+                          <img src={product.image} alt={product.name} className="w-full h-full object-cover" />
+                        ) : (
+                          <Package className="w-10 h-10 text-muted" />
+                        )}
+                      </div>
+
+                      {/* Product info details */}
+                      <div className="flex-col gap-0.5">
+                        <h4 className="font-bold text-xs text-secondary-deep line-clamp-1" title={product.name}>{product.name}</h4>
+                        <div className="flex justify-between items-center mt-1 text-[10px]">
+                          <span className="text-muted">Unit Cost: ₹{product.cost.toLocaleString()}</span>
+                          <span className="font-bold text-success">{qtyOnHand} in stock</span>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            ) : (
+              <div className="text-center py-16 text-muted text-xs">
+                No products registered in the master catalog templates database. Click "Create Product Template" or "Load Demo Data" to load.
+              </div>
+            )}
+          </div>
+        );
+
       case 'stock':
         return (
           <div className="glass-card p-5 fade-in">
             <div className="flex justify-between items-center mb-4 flex-wrap gap-3">
               <div className="flex gap-2.5 items-center flex-wrap">
                 <h3 className="h4 font-bold text-secondary-deep">Inventory Valuation Ledger</h3>
-                <button className="btn btn-primary btn-xs flex items-center gap-1" onClick={() => setShowProductModal(true)}>
-                  <Plus className="w-3.5 h-3.5" /> Create Product
-                </button>
                 <button className="btn btn-outline btn-xs flex items-center gap-1.5" onClick={() => {
                   if (productsCatalog.length === 0) {
                     alert('Create at least one product template first or load demo data!');
@@ -923,6 +898,7 @@ export default function App() {
                           Quantity to ship: {del.qty} units
                         </span>
                         
+                        {/* Stepper */}
                         <div className="flex items-center gap-2 mt-3">
                           <span className={`badge text-[9px] ${currentStep === 'Ready' ? 'badge-primary' : 'badge-outline'}`}>Picked</span>
                           <ChevronRight className="w-3 h-3 text-muted" />
@@ -995,7 +971,7 @@ export default function App() {
               ) : (
                 <div className="text-center py-8 text-muted text-xs">
                   No products in warehouse registry to scrap.
-                </div>
+                  </div>
               )}
             </div>
 
@@ -1038,7 +1014,7 @@ export default function App() {
                   }
                   setShowReorderModal(true);
                 }}>
-                  <Plus className="w-3 h-3" /> New Rule
+                  <Plus className="w-3.5 h-3.5" /> New Rule
                 </button>
               </div>
               <button className="btn btn-primary btn-sm flex items-center gap-1.5" style={{ background: 'var(--color-primary-light)' }} onClick={triggerScheduler}>
@@ -1143,121 +1119,6 @@ export default function App() {
                 </div>
               )}
             </div>
-          </div>
-        );
-
-      case 'projects':
-        return (
-          <div className="flex-col gap-6 fade-in">
-            {/* Top selectors & actions */}
-            <div className="flex justify-between items-center flex-wrap gap-4">
-              <div className="flex gap-3 items-center flex-wrap">
-                <span className="text-xs font-bold text-muted">Active Project:</span>
-                {projects.length > 0 ? (
-                  <select 
-                    value={selectedProjectId}
-                    onChange={(e) => setSelectedProjectId(e.target.value)}
-                    className="form-input text-xs h-9 py-1 w-[220px] bg-glass"
-                  >
-                    {projects.map(p => (
-                      <option key={p.id} value={p.id}>{p.name}</option>
-                    ))}
-                  </select>
-                ) : (
-                  <span className="text-xs text-danger font-bold">No projects created yet.</span>
-                )}
-                
-                <button className="btn btn-primary btn-xs flex items-center gap-1" onClick={() => setShowProjectModal(true)}>
-                  <Plus className="w-3.5 h-3.5" /> Create Project
-                </button>
-              </div>
-
-              {selectedProjectId && (
-                <button className="btn btn-success btn-sm flex items-center gap-1.5" onClick={() => setShowTaskModal(true)}>
-                  <Plus className="w-4 h-4" /> Add Task Card
-                </button>
-              )}
-            </div>
-
-            {/* Kanban Task Stage Board */}
-            {selectedProjectId ? (
-              <div className="grid grid-3 gap-6 mt-2">
-                {/* Column 1: To Do */}
-                <div className="p-4 border rounded-xl bg-glass flex-col gap-3 min-h-[400px]">
-                  <div className="flex justify-between items-center border-b pb-2 mb-2">
-                    <span className="text-xs font-bold text-secondary-deep uppercase tracking-wider">To Do</span>
-                    <span className="badge badge-primary">{tasks.filter(t => t.projectId === selectedProjectId && t.stage === 'To Do').length}</span>
-                  </div>
-                  <div className="flex-col gap-3">
-                    {tasks.filter(t => t.projectId === selectedProjectId && t.stage === 'To Do').map(task => (
-                      <div 
-                        key={task.id} 
-                        onClick={() => advanceTaskStage(task.id)}
-                        className="p-4 border rounded-xl bg-card shadow-sm cursor-pointer hover:border-primary-light transition-all flex-col gap-2"
-                      >
-                        <h4 className="font-semibold text-xs text-secondary-deep leading-relaxed">{task.title}</h4>
-                        <div className="flex justify-between items-center mt-2">
-                          <span className={`badge text-[8px] ${task.priority === 'High' ? 'badge-danger' : task.priority === 'Medium' ? 'badge-warning' : 'badge-success'}`}>
-                            {task.priority} Priority
-                          </span>
-                          <span className="text-[9px] text-muted flex items-center gap-1">Click to move <ChevronRight className="w-3 h-3" /></span>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-
-                {/* Column 2: In Progress */}
-                <div className="p-4 border rounded-xl bg-glass flex-col gap-3 min-h-[400px]">
-                  <div className="flex justify-between items-center border-b pb-2 mb-2">
-                    <span className="text-xs font-bold text-secondary-deep uppercase tracking-wider">In Progress</span>
-                    <span className="badge badge-warning">{tasks.filter(t => t.projectId === selectedProjectId && t.stage === 'In Progress').length}</span>
-                  </div>
-                  <div className="flex-col gap-3">
-                    {tasks.filter(t => t.projectId === selectedProjectId && t.stage === 'In Progress').map(task => (
-                      <div 
-                        key={task.id} 
-                        onClick={() => advanceTaskStage(task.id)}
-                        className="p-4 border rounded-xl bg-card shadow-sm cursor-pointer hover:border-primary-light transition-all flex-col gap-2"
-                      >
-                        <h4 className="font-semibold text-xs text-secondary-deep leading-relaxed">{task.title}</h4>
-                        <div className="flex justify-between items-center mt-2">
-                          <span className={`badge text-[8px] ${task.priority === 'High' ? 'badge-danger' : task.priority === 'Medium' ? 'badge-warning' : 'badge-success'}`}>
-                            {task.priority} Priority
-                          </span>
-                          <span className="text-[9px] text-muted flex items-center gap-1">Click to move <ChevronRight className="w-3 h-3" /></span>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-
-                {/* Column 3: Done */}
-                <div className="p-4 border rounded-xl bg-glass flex-col gap-3 min-h-[400px]">
-                  <div className="flex justify-between items-center border-b pb-2 mb-2">
-                    <span className="text-xs font-bold text-secondary-deep uppercase tracking-wider">Done</span>
-                    <span className="badge badge-success">{tasks.filter(t => t.projectId === selectedProjectId && t.stage === 'Done').length}</span>
-                  </div>
-                  <div className="flex-col gap-3">
-                    {tasks.filter(t => t.projectId === selectedProjectId && t.stage === 'Done').map(task => (
-                      <div 
-                        key={task.id} 
-                        className="p-4 border rounded-xl bg-success-5 shadow-sm border-success-10 flex-col gap-2 opacity-85"
-                      >
-                        <h4 className="font-semibold text-xs text-secondary-deep line-through decoration-muted leading-relaxed">{task.title}</h4>
-                        <div className="flex justify-between items-center mt-2">
-                          <span className="badge badge-success text-[8px]">Completed</span>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              </div>
-            ) : (
-              <div className="text-center py-16 text-muted text-xs">
-                No active projects. Click "Create Project" or "Load Demo Data" to load projects & Kanban tasks.
-              </div>
-            )}
           </div>
         );
 
@@ -1738,102 +1599,17 @@ export default function App() {
           </div>
         </div>
       )}
-
-      {/* 6. New Project Modal */}
-      {showProjectModal && (
-        <div className="fixed inset-0 bg-dark-50 flex items-center justify-center p-4 z-[9999] fade-in">
-          <div className="glass-card p-6 w-full max-w-md">
-            <div className="flex justify-between items-center border-b pb-3 mb-4">
-              <h3 className="h3 font-bold text-secondary-deep">Create New Odoo Project</h3>
-              <button onClick={() => setShowProjectModal(false)} className="text-muted hover:text-danger">
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-            <form onSubmit={handleCreateProject} className="flex-col gap-4">
-              <div>
-                <label className="text-[10px] text-secondary font-semibold uppercase tracking-wider block mb-1">Project Title</label>
-                <input 
-                  type="text" 
-                  value={newProject.name}
-                  onChange={(e) => setNewProject({...newProject, name: e.target.value})}
-                  placeholder="e.g. Warehouse Q3 Automation"
-                  className="form-input text-xs"
-                  required
-                />
-              </div>
-
-              <div>
-                <label className="text-[10px] text-secondary font-semibold uppercase tracking-wider block mb-1">Description</label>
-                <textarea 
-                  value={newProject.description}
-                  onChange={(e) => setNewProject({...newProject, description: e.target.value})}
-                  placeholder="e.g. Tasks for setting up barcode pipelines"
-                  className="form-input text-xs min-h-[80px]"
-                />
-              </div>
-
-              <button type="submit" className="btn btn-primary w-full mt-2">
-                Create Project
-              </button>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* 7. New Task Modal */}
-      {showTaskModal && (
-        <div className="fixed inset-0 bg-dark-50 flex items-center justify-center p-4 z-[9999] fade-in">
-          <div className="glass-card p-6 w-full max-w-md">
-            <div className="flex justify-between items-center border-b pb-3 mb-4">
-              <h3 className="h3 font-bold text-secondary-deep">Add Project Task Card</h3>
-              <button onClick={() => setShowTaskModal(false)} className="text-muted hover:text-danger">
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-            <form onSubmit={handleCreateTask} className="flex-col gap-4">
-              <div>
-                <label className="text-[10px] text-secondary font-semibold uppercase tracking-wider block mb-1">Task Title</label>
-                <input 
-                  type="text" 
-                  value={newTask.title}
-                  onChange={(e) => setNewTask({...newTask, title: e.target.value})}
-                  placeholder="e.g. Test barcode scan on iPhone box"
-                  className="form-input text-xs"
-                  required
-                />
-              </div>
-
-              <div>
-                <label className="text-[10px] text-secondary font-semibold uppercase tracking-wider block mb-1">Priority Level</label>
-                <select 
-                  value={newTask.priority}
-                  onChange={(e) => setNewTask({...newTask, priority: e.target.value})}
-                  className="form-input text-xs"
-                >
-                  <option value="Low">Low Priority</option>
-                  <option value="Medium">Medium Priority</option>
-                  <option value="High">High Priority</option>
-                </select>
-              </div>
-
-              <button type="submit" className="btn btn-success w-full mt-2">
-                Add Task to Project
-              </button>
-            </form>
-          </div>
-        </div>
-      )}
     </div>
   );
 }
 
 const navItems = [
   { id: 'dashboard', label: 'Overview Dashboard', icon: Layers },
+  { id: 'products_list', label: 'Products Catalog', icon: LayoutGrid },
   { id: 'stock', label: 'Inventory Valuation', icon: Boxes },
   { id: 'receipts', label: 'Receipts Queue', icon: Download },
   { id: 'deliveries', label: 'Deliveries Queue', icon: Upload },
   { id: 'scrap', label: 'Scrap Ledger', icon: Trash2 },
   { id: 'reorder', label: 'Reordering Rules', icon: RefreshCw },
-  { id: 'trace', label: 'Lot Traceability', icon: Search },
-  { id: 'projects', label: 'Projects & Tasks', icon: FolderOpen }
+  { id: 'trace', label: 'Lot Traceability', icon: Search }
 ];
