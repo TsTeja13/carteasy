@@ -34,10 +34,11 @@ import {
   Plus,
   HelpCircle,
   Sliders,
-  Image as ImageIcon
+  Image as ImageIcon,
+  FolderOpen
 } from 'lucide-react';
 
-// Demo product images (Unsplash high-quality hardware tech/furniture mockups)
+// Demo product images
 const IMG_IPHONE = "https://images.unsplash.com/photo-1695048133142-1a20484d2569?w=100&auto=format&fit=crop&q=60";
 const IMG_MACBOOK = "https://images.unsplash.com/photo-1517336714731-489689fd1ca8?w=100&auto=format&fit=crop&q=60";
 const IMG_CHAIR = "https://images.unsplash.com/photo-1505797149-43b0069ec26b?w=100&auto=format&fit=crop&q=60";
@@ -73,7 +74,22 @@ const DEMO_REORDER_RULES = [
   { id: 'rr2', name: 'MacBook Pro M3 Max (16-inch)', minQty: 10, maxQty: 50, status: 'Optimal' }
 ];
 
+// Odoo standard Projects & Tasks demo data
+const DEMO_PROJECTS = [
+  { id: 'proj1', name: 'Q3 Hardware Refresh', description: 'Deploying new client laptops & tech setups' },
+  { id: 'proj2', name: 'Logistics Warehouse Expansion', description: 'Setting up aisle slots and automation routes' }
+];
+
+const DEMO_TASKS = [
+  { id: 't1', projectId: 'proj1', title: 'Verify MacBook inventory count', stage: 'Done', priority: 'High' },
+  { id: 't2', projectId: 'proj1', title: 'Setup reordering triggers for mice', stage: 'In Progress', priority: 'Medium' },
+  { id: 't3', projectId: 'proj1', title: 'Distribute iPhone stock to retail channels', stage: 'To Do', priority: 'Low' },
+  { id: 't4', projectId: 'proj2', title: 'Install barcode scanners at WH/Stock/D2', stage: 'In Progress', priority: 'High' },
+  { id: 't5', projectId: 'proj2', title: 'Conduct safety audit of aisle slots', stage: 'To Do', priority: 'Low' }
+];
+
 export default function App() {
+  // Starts completely EMPTY by default, just like newly created Odoo ERP instances
   const [productsCatalog, setProductsCatalog] = useState([]);
   const [stock, setStock] = useState([]);
   const [receipts, setReceipts] = useState([]);
@@ -82,7 +98,12 @@ export default function App() {
   const [scrapLogs, setScrapLogs] = useState([]);
   const [adjustmentLogs, setAdjustmentLogs] = useState([]);
   
-  // Navigation states
+  // Projects & Tasks state variables
+  const [projects, setProjects] = useState([]);
+  const [tasks, setTasks] = useState([]);
+  const [selectedProjectId, setSelectedProjectId] = useState('');
+
+  // App navigation
   const [activeTab, setActiveTab] = useState('dashboard');
   const [darkMode, setDarkMode] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -104,6 +125,10 @@ export default function App() {
   const [showDeliveryModal, setShowDeliveryModal] = useState(false);
   const [showReorderModal, setShowReorderModal] = useState(false);
   const [showAdjustmentModal, setShowAdjustmentModal] = useState(false);
+  
+  // Project & Task Modals
+  const [showProjectModal, setShowProjectModal] = useState(false);
+  const [showTaskModal, setShowTaskModal] = useState(false);
 
   // Form input states
   const [newProduct, setNewProduct] = useState({ name: '', category: 'Electronics', location: 'WH/Stock/A1', cost: '', lot: '', onHand: '0', image: '' });
@@ -111,6 +136,10 @@ export default function App() {
   const [newDelivery, setNewDelivery] = useState({ customer: '', item: '', qty: '' });
   const [newReorderRule, setNewReorderRule] = useState({ name: '', minQty: '', maxQty: '' });
   const [newAdjustment, setNewAdjustment] = useState({ productName: '', checkedQty: '' });
+  
+  // Project/Task inputs
+  const [newProject, setNewProject] = useState({ name: '', description: '' });
+  const [newTask, setNewTask] = useState({ title: '', priority: 'Low' });
 
   // 1. Process Receipt
   const validateReceipt = (id) => {
@@ -144,7 +173,7 @@ export default function App() {
     alert(`Receipt Validated: Added ${rec.qty} units of ${rec.item} to stock.`);
   };
 
-  // 2. Process Delivery step-by-step (Pick, Pack, Ship)
+  // 2. Process Delivery step-by-step
   const advanceDeliveryStep = (id) => {
     const del = deliveries.find(d => d.id === id);
     if (!del) return;
@@ -265,7 +294,6 @@ export default function App() {
     }
   };
 
-  // Read upload picture file
   const handleProductImageChange = (e) => {
     const file = e.target.files[0];
     if (file) {
@@ -288,7 +316,6 @@ export default function App() {
     const qtyVal = parseFloat(newProduct.onHand) || 0;
     const lotId = newProduct.lot || ('LOT-' + newProduct.name.substring(0,3).toUpperCase() + '-' + Math.floor(100 + Math.random()*900));
 
-    // Register in Master Product Catalog
     const newCatalogEntry = {
       id: 'p_' + Date.now(),
       name: newProduct.name,
@@ -296,10 +323,9 @@ export default function App() {
       cost: costVal,
       lot: lotId,
       location: newProduct.location || 'WH/Stock/A1',
-      image: newProduct.image // Custom uploaded image Base64 string
+      image: newProduct.image
     };
     
-    // Register in physical stock if initial qty > 0
     let updatedStock = [...stock];
     if (qtyVal > 0) {
       updatedStock.push({
@@ -319,7 +345,7 @@ export default function App() {
     setStock(updatedStock);
     setShowProductModal(false);
     setNewProduct({ name: '', category: 'Electronics', location: 'WH/Stock/A1', cost: '', lot: '', onHand: '0', image: '' });
-    alert(`Product Created: ${newCatalogEntry.name} registered in database catalog.`);
+    alert(`Product Created: ${newCatalogEntry.name} registered.`);
   };
 
   const handleCreateReceipt = (e) => {
@@ -394,7 +420,7 @@ export default function App() {
     alert(`Reordering Rule configured for ${newEntry.name}.`);
   };
 
-  // 7. Inventory Adjustments Handler (Cyclic counting)
+  // 7. Inventory Adjustments Handler
   const handleInventoryAdjustment = (e) => {
     e.preventDefault();
     if (!newAdjustment.productName || !newAdjustment.checkedQty) {
@@ -448,6 +474,55 @@ export default function App() {
     setNewAdjustment({ productName: '', checkedQty: '' });
   };
 
+  // 8. Projects & Task Creation Handlers
+  const handleCreateProject = (e) => {
+    e.preventDefault();
+    if (!newProject.name) return;
+
+    const newProj = {
+      id: 'proj_' + Date.now(),
+      name: newProject.name,
+      description: newProject.description || 'No description provided.'
+    };
+
+    setProjects([...projects, newProj]);
+    setSelectedProjectId(newProj.id);
+    setShowProjectModal(false);
+    setNewProject({ name: '', description: '' });
+    alert(`Project Created: "${newProj.name}" added to Odoo Project module.`);
+  };
+
+  const handleCreateTask = (e) => {
+    e.preventDefault();
+    if (!newTask.title || !selectedProjectId) return;
+
+    const newTaskEntry = {
+      id: 'task_' + Date.now(),
+      projectId: selectedProjectId,
+      title: newTask.title,
+      stage: 'To Do',
+      priority: newTask.priority
+    };
+
+    setTasks([...tasks, newTaskEntry]);
+    setShowTaskModal(false);
+    setNewTask({ title: '', priority: 'Low' });
+    alert(`Task Created: "${newTaskEntry.title}" registered.`);
+  };
+
+  // Move task stage (To Do -> In Progress -> Done)
+  const advanceTaskStage = (taskId) => {
+    setTasks(tasks.map(t => {
+      if (t.id === taskId) {
+        let nextStage = 'To Do';
+        if (t.stage === 'To Do') nextStage = 'In Progress';
+        else if (t.stage === 'In Progress') nextStage = 'Done';
+        return { ...t, stage: nextStage };
+      }
+      return t;
+    }));
+  };
+
   // Demo Data Actions
   const loadDemoData = () => {
     setProductsCatalog(DEMO_CATALOG);
@@ -455,6 +530,12 @@ export default function App() {
     setReceipts(DEMO_RECEIPTS);
     setDeliveries(DEMO_DELIVERIES);
     setReorderRules(DEMO_REORDER_RULES);
+    
+    // Load projects & tasks
+    setProjects(DEMO_PROJECTS);
+    setTasks(DEMO_TASKS);
+    setSelectedProjectId(DEMO_PROJECTS[0].id);
+
     setScrapLogs([]);
     setAdjustmentLogs([]);
     setTraceResult(null);
@@ -467,6 +548,9 @@ export default function App() {
     setReceipts([]);
     setDeliveries([]);
     setReorderRules([]);
+    setProjects([]);
+    setTasks([]);
+    setSelectedProjectId('');
     setScrapLogs([]);
     setAdjustmentLogs([]);
     setTraceResult(null);
@@ -480,6 +564,707 @@ export default function App() {
     const rule = reorderRules.find(r => r.name === item.name);
     return rule ? item.onHand < rule.minQty : false;
   }).length;
+
+  const navItems = [
+    { id: 'dashboard', label: 'Overview Dashboard', icon: Layers },
+    { id: 'stock', label: 'Inventory Valuation', icon: Boxes },
+    { id: 'receipts', label: 'Receipts Queue', icon: Download },
+    { id: 'deliveries', label: 'Deliveries Queue', icon: Upload },
+    { id: 'scrap', label: 'Scrap Ledger', icon: Trash2 },
+    { id: 'reorder', label: 'Reordering Rules', icon: RefreshCw },
+    { id: 'trace', label: 'Lot Traceability', icon: Search },
+    { id: 'projects', label: 'Projects & Tasks', icon: FolderOpen }
+  ];
+
+  const renderContent = () => {
+    switch (activeTab) {
+      case 'dashboard':
+        return (
+          <div className="flex-col gap-6 fade-in">
+            {/* Live Valuation widgets */}
+            <div className="grid grid-4 gap-6">
+              <div className="glass-card p-5 flex items-center gap-4">
+                <div className="icon-wrapper bg-primary-10 text-primary">
+                  <DollarSign className="w-6 h-6" />
+                </div>
+                <div className="flex-col">
+                  <span className="text-[10px] text-muted uppercase font-bold tracking-wider">Total Valuation</span>
+                  <span className="text-xl font-extrabold text-secondary-deep">₹{totalValuation.toLocaleString()}</span>
+                </div>
+              </div>
+
+              <div className="glass-card p-5 flex items-center gap-4">
+                <div className="icon-wrapper bg-success-10 text-success">
+                  <Package className="w-6 h-6" />
+                </div>
+                <div className="flex-col">
+                  <span className="text-[10px] text-muted uppercase font-bold tracking-wider">Warehouse Qty</span>
+                  <span className="text-xl font-extrabold text-secondary-deep">{totalItemsCount} units</span>
+                </div>
+              </div>
+
+              <div className="glass-card p-5 flex items-center gap-4">
+                <div className="icon-wrapper bg-warning-10 text-warning">
+                  <AlertCircle className="w-6 h-6" />
+                </div>
+                <div className="flex-col">
+                  <span className="text-[10px] text-muted uppercase font-bold tracking-wider">Low Stock Alerts</span>
+                  <span className="text-xl font-extrabold text-danger">{lowStockCount} items</span>
+                </div>
+              </div>
+
+              <div className="glass-card p-5 flex items-center gap-4">
+                <div className="icon-wrapper bg-info-10 text-info">
+                  <Cpu className="w-6 h-6" />
+                </div>
+                <div className="flex-col">
+                  <span className="text-[10px] text-muted uppercase font-bold tracking-wider">Active Operations</span>
+                  <span className="text-xl font-extrabold text-secondary-deep">{receipts.length + deliveries.length} routes</span>
+                </div>
+              </div>
+            </div>
+
+            {/* Kanban categories */}
+            <div className="grid grid-3 gap-6">
+              {/* Receipts Kanban Card */}
+              <div className="glass-card p-6 flex-col flex-between h-[210px] border-l-4" style={{ borderColor: 'var(--color-primary-light)' }}>
+                <div className="flex-col gap-1">
+                  <h3 className="h3 font-bold text-secondary-deep uppercase tracking-tight">Receipts</h3>
+                  <p className="text-xs text-muted">Incoming shipments waiting in intake bay</p>
+                  <span className="text-3xl font-black mt-4 block text-primary" style={{ color: 'var(--color-primary-light)' }}>
+                    {receipts.length} TO PROCESS
+                  </span>
+                </div>
+                <div className="flex gap-2 w-full mt-4">
+                  <button className="btn btn-primary btn-xs flex-1" onClick={() => {
+                    if (productsCatalog.length === 0) {
+                      alert('Create at least one product template first or load demo data!');
+                      return;
+                    }
+                    setShowReceiptModal(true);
+                  }}>
+                    <Plus className="w-3.5 h-3.5 mr-1" /> New Receipt
+                  </button>
+                  <button className="btn btn-outline btn-xs flex-1" onClick={() => setActiveTab('receipts')}>
+                    Process Queue
+                  </button>
+                </div>
+              </div>
+
+              {/* Deliveries Kanban Card */}
+              <div className="glass-card p-6 flex-col flex-between h-[210px] border-l-4 border-success">
+                <div className="flex-col gap-1">
+                  <h3 className="h3 font-bold text-secondary-deep uppercase tracking-tight">Deliveries</h3>
+                  <p className="text-xs text-muted">Outgoing shipments to regional retail hubs</p>
+                  <span className="text-3xl font-black mt-4 block text-success">
+                    {deliveries.length} TO SHIP
+                  </span>
+                </div>
+                <div className="flex gap-2 w-full mt-4">
+                  <button className="btn btn-success btn-xs flex-1" onClick={() => {
+                    if (productsCatalog.length === 0) {
+                      alert('Create at least one product template first or load demo data!');
+                      return;
+                    }
+                    setShowDeliveryModal(true);
+                  }}>
+                    <Plus className="w-3.5 h-3.5 mr-1" /> New Delivery
+                  </button>
+                  <button className="btn btn-outline btn-xs flex-1" onClick={() => setActiveTab('deliveries')}>
+                    Process Shipments
+                  </button>
+                </div>
+              </div>
+
+              {/* Scrap Card */}
+              <div className="glass-card p-6 flex-col flex-between h-[210px] border-l-4 border-danger">
+                <div className="flex-col gap-1">
+                  <h3 className="h3 font-bold text-secondary-deep uppercase tracking-tight">Scrap Ledger</h3>
+                  <p className="text-xs text-muted">Relocate damaged stock to virtual loss account</p>
+                  <span className="text-3xl font-black mt-4 block text-danger">
+                    {scrapLogs.length} AUDITS LOGGED
+                  </span>
+                </div>
+                <button className="btn btn-outline btn-xs w-full mt-4 flex justify-between items-center" onClick={() => setActiveTab('scrap')}>
+                  <span>Open Scrap Ledger</span> <ChevronRight className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+
+            {/* Location Mapping Diagram */}
+            <div className="glass-card p-6">
+              <h3 className="h3 font-bold text-secondary-deep mb-2 flex items-center gap-1.5">
+                <ArrowRightLeft className="w-5 h-5 text-primary" style={{ color: 'var(--color-primary-light)' }} /> Double-Entry Location Mapping Diagram
+              </h3>
+              <p className="text-xs text-muted mb-6">Interactive location nodes. Click on a location to audit its virtual routing rules.</p>
+              
+              <div className="grid grid-4 gap-4 items-center">
+                <div 
+                  className={`flowchart-node cursor-pointer ${selectedFlowNode === 'supplier' ? 'active' : ''}`}
+                  onClick={() => setSelectedFlowNode('supplier')}
+                >
+                  <Upload className="w-5 h-5 mx-auto mb-1 text-muted" />
+                  <div className="font-bold text-xs text-secondary-deep">Supplier Location</div>
+                  <div className="text-[10px] text-muted mt-1">Virtual Source</div>
+                </div>
+
+                <div className="flex items-center justify-center text-success">
+                  <ChevronRight className="w-6 h-6 animate-pulse" />
+                </div>
+
+                <div 
+                  className={`flowchart-node cursor-pointer ${selectedFlowNode === 'warehouse' ? 'active' : ''}`}
+                  onClick={() => setSelectedFlowNode('warehouse')}
+                >
+                  <Boxes className="w-6 h-6 mx-auto mb-1 text-primary" style={{ color: 'var(--color-primary-light)' }} />
+                  <div className="font-bold text-xs text-secondary-deep">WH/Stock Location</div>
+                  <div className="text-[10px] text-muted mt-1">Physical Shelf Storage</div>
+                </div>
+
+                <div 
+                  className={`flowchart-node cursor-pointer ${selectedFlowNode === 'customer' ? 'active' : ''}`}
+                  onClick={() => setSelectedFlowNode('customer')}
+                >
+                  <CheckCircle className="w-5 h-5 mx-auto mb-1 text-success" />
+                  <div className="font-bold text-xs text-secondary-deep">Customer Location</div>
+                  <div className="text-[10px] text-muted mt-1">Virtual Destination</div>
+                </div>
+              </div>
+
+              {selectedFlowNode && (
+                <div className="mt-4 p-4 bg-primary-10 rounded-xl border border-primary-light fade-in text-xs">
+                  {selectedFlowNode === 'supplier' && (
+                    <div>
+                      <strong>Virtual Supplier Location:</strong> Acts as the credit account in double-entry bookkeeping. When stock enters, Odoo debits WH/Stock and credits Supplier Location so quantities are never created from thin air.
+                    </div>
+                  )}
+                  {selectedFlowNode === 'warehouse' && (
+                    <div>
+                      <strong>WH/Stock Physical Location:</strong> The core physical coordinate (e.g. WH/Stock/A1) representing warehouse shelves. Any movement inside here constitutes an internal transfer audit path.
+                    </div>
+                  )}
+                  {selectedFlowNode === 'customer' && (
+                    <div>
+                      <strong>Virtual Customer Destination:</strong> The audit trail endpoint. When sales checkouts complete, Odoo decrements WH/Stock and increments this virtual location, closing the transaction balance sheet loop.
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          </div>
+        );
+
+      case 'stock':
+        return (
+          <div className="glass-card p-5 fade-in">
+            <div className="flex justify-between items-center mb-4 flex-wrap gap-3">
+              <div className="flex gap-2.5 items-center flex-wrap">
+                <h3 className="h4 font-bold text-secondary-deep">Inventory Valuation Ledger</h3>
+                <button className="btn btn-primary btn-xs flex items-center gap-1" onClick={() => setShowProductModal(true)}>
+                  <Plus className="w-3.5 h-3.5" /> Create Product
+                </button>
+                <button className="btn btn-outline btn-xs flex items-center gap-1.5" onClick={() => {
+                  if (productsCatalog.length === 0) {
+                    alert('Create at least one product template first or load demo data!');
+                    return;
+                  }
+                  setShowAdjustmentModal(true);
+                }}>
+                  <Sliders className="w-3 h-3 text-primary" style={{ color: 'var(--color-primary-light)' }} /> Cyclic Count Adjustment
+                </button>
+              </div>
+              <div className="relative">
+                <Search className="absolute left-2.5 top-2.5 text-muted icon-xs" />
+                <input 
+                  type="text" 
+                  placeholder="Search stock..." 
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  className="form-input text-xs pl-8 h-8 py-1"
+                />
+              </div>
+            </div>
+
+            {stock.length > 0 ? (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse text-xs">
+                  <thead>
+                    <tr className="border-b text-primary" style={{ color: 'var(--color-primary-light)' }}>
+                      <th className="py-2.5 font-bold">Product Details</th>
+                      <th className="py-2.5 font-bold">Category</th>
+                      <th className="py-2.5 font-bold">Location</th>
+                      <th className="py-2.5 font-bold">Lot ID</th>
+                      <th className="py-2.5 font-bold text-right">On Hand</th>
+                      <th className="py-2.5 font-bold text-right">Forecasted</th>
+                      <th className="py-2.5 font-bold text-right">Landed Cost</th>
+                      <th className="py-2.5 font-bold text-right">Total Value</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {stock.filter(s => s.name.toLowerCase().includes(searchQuery.toLowerCase())).map(item => (
+                      <tr key={item.id} className="border-b hover:bg-glass">
+                        <td className="py-3 font-semibold text-secondary-deep flex items-center gap-2">
+                          {item.image ? (
+                            <img src={item.image} alt={item.name} className="w-8 h-8 rounded-md object-cover border" />
+                          ) : (
+                            <div className="w-8 h-8 rounded-md bg-primary-10 text-primary flex items-center justify-center border">
+                              <Package className="w-4 h-4" />
+                            </div>
+                          )}
+                          <span>{item.name}</span>
+                        </td>
+                        <td className="py-3 text-muted">{item.category}</td>
+                        <td className="py-3"><span className="badge badge-info">{item.location}</span></td>
+                        <td className="py-3 font-mono">{item.lot}</td>
+                        <td className="py-3 text-right font-bold text-secondary-deep">{item.onHand} units</td>
+                        <td className="py-3 text-right text-muted">{item.forecasted} units</td>
+                        <td className="py-3 text-right">₹{item.cost.toLocaleString()}</td>
+                        <td className="py-3 text-right font-bold text-success">₹{(item.onHand * item.cost).toLocaleString()}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <div className="text-center py-16 text-muted text-xs">
+                No products in warehouse registry. Click "Create Product" or "Load Demo Data" from sidebar to begin.
+              </div>
+            )}
+
+            {/* Adjustments audit trail display */}
+            {adjustmentLogs.length > 0 && (
+              <div className="mt-8 border-t pt-5">
+                <h4 className="h4 font-bold text-secondary-deep mb-3">Recent Stock Adjustments Log</h4>
+                <div className="flex-col gap-2">
+                  {adjustmentLogs.map(log => (
+                    <div key={log.id} className="p-3 border rounded-xl bg-glass flex justify-between items-center text-[11px]">
+                      <div>
+                        <strong>{log.productName}</strong> - Stock adjusted to {log.finalQty} units.
+                        <span className={`ml-2 font-bold ${log.difference >= 0 ? 'text-success' : 'text-danger'}`}>
+                          ({log.difference >= 0 ? `+${log.difference}` : log.difference} units shift)
+                        </span>
+                      </div>
+                      <span className="text-[10px] text-muted font-mono">{log.date}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        );
+
+      case 'receipts':
+        return (
+          <div className="glass-card p-5 fade-in">
+            <div className="flex justify-between items-center mb-4 flex-wrap gap-2">
+              <h3 className="h4 font-bold text-secondary-deep">Incoming Receipts Queue</h3>
+              <button className="btn btn-primary btn-sm flex items-center gap-1.5" onClick={() => {
+                if (productsCatalog.length === 0) {
+                  alert('Create at least one product template first or load demo data!');
+                  return;
+                }
+                setShowReceiptModal(true);
+              }}>
+                <Plus className="w-4 h-4" /> Create Receipt
+              </button>
+            </div>
+
+            {receipts.length > 0 ? (
+              <div className="flex-col gap-4">
+                {receipts.map(rec => (
+                  <div key={rec.id} className="p-4 border rounded-xl bg-glass flex justify-between items-center gap-4 flex-wrap">
+                    <div className="flex-col">
+                      <span className="text-[10px] text-muted uppercase font-bold">{rec.id} • Vendor: {rec.vendor}</span>
+                      <h4 className="font-semibold text-sm text-secondary-deep mt-1">{rec.item}</h4>
+                      <span className="text-xs text-primary font-bold mt-1 block" style={{ color: 'var(--color-primary-light)' }}>
+                        Quantity to receive: {rec.qty} units (Cost: ₹{rec.cost.toLocaleString()})
+                      </span>
+                    </div>
+                    <button className="btn btn-sm btn-primary py-1 px-4 font-semibold text-xs flex items-center gap-1.5" style={{ background: 'var(--color-primary-light)' }} onClick={() => validateReceipt(rec.id)}>
+                      <CheckCircle className="w-4 h-4" /> Validate Intake
+                    </button>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div className="text-center p-12 text-muted text-xs">
+                No pending incoming receipts. Stock replenishment is up to date.
+              </div>
+            )}
+          </div>
+        );
+
+      case 'deliveries':
+        return (
+          <div className="glass-card p-5 fade-in">
+            <div className="flex justify-between items-center mb-4 flex-wrap gap-2">
+              <h3 className="h4 font-bold text-secondary-deep">Outgoing Shipments Queue</h3>
+              <button className="btn btn-success btn-sm flex items-center gap-1.5" onClick={() => {
+                if (productsCatalog.length === 0) {
+                  alert('Create at least one product template first or load demo data!');
+                  return;
+                }
+                setShowDeliveryModal(true);
+              }}>
+                <Plus className="w-4 h-4" /> Create Delivery Order
+              </button>
+            </div>
+
+            {deliveries.length > 0 ? (
+              <div className="flex-col gap-4">
+                {deliveries.map(del => {
+                  const currentStep = deliveryStep[del.id] || 'Ready';
+                  return (
+                    <div key={del.id} className="p-4 border rounded-xl bg-glass flex justify-between items-center gap-4 flex-wrap">
+                      <div className="flex-col">
+                        <span className="text-[10px] text-muted uppercase font-bold">{del.id} • Buyer: {del.customer}</span>
+                        <h4 className="font-semibold text-sm text-secondary-deep mt-1">{del.item}</h4>
+                        <span className="text-xs text-success font-bold mt-1 block">
+                          Quantity to ship: {del.qty} units
+                        </span>
+                        
+                        <div className="flex items-center gap-2 mt-3">
+                          <span className={`badge text-[9px] ${currentStep === 'Ready' ? 'badge-primary' : 'badge-outline'}`}>Picked</span>
+                          <ChevronRight className="w-3 h-3 text-muted" />
+                          <span className={`badge text-[9px] ${currentStep === 'Picked' ? 'badge-info' : 'badge-outline'}`}>Packed</span>
+                          <ChevronRight className="w-3 h-3 text-muted" />
+                          <span className={`badge text-[9px] ${currentStep === 'Packed' ? 'badge-warning' : 'badge-outline'}`}>Shipped</span>
+                        </div>
+                      </div>
+
+                      <button 
+                        className={`btn btn-sm py-1.5 px-4 font-semibold text-xs flex items-center gap-1.5 ${
+                          currentStep === 'Packed' ? 'btn-success' : 'btn-outline'
+                        }`} 
+                        onClick={() => advanceDeliveryStep(del.id)}
+                      >
+                        <Package className="w-4 h-4" /> 
+                        {currentStep === 'Ready' && 'Process picking'}
+                        {currentStep === 'Picked' && 'Pack & Label'}
+                        {currentStep === 'Packed' && 'Validate Ship'}
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            ) : (
+              <div className="text-center p-12 text-muted text-xs">
+                No pending delivery shipments. All customer orders are delivered.
+              </div>
+            )}
+          </div>
+        );
+
+      case 'scrap':
+        return (
+          <div className="grid grid-2 gap-6 fade-in">
+            <div className="glass-card p-5">
+              <h3 className="h4 font-bold text-secondary-deep border-b pb-3 mb-4">Log Damaged / Obsolete Stock</h3>
+              {stock.length > 0 ? (
+                <form onSubmit={handleScrap} className="flex-col gap-4">
+                  <div>
+                    <label className="text-[10px] text-secondary font-semibold uppercase tracking-wider block mb-1">Select Product</label>
+                    <select 
+                      value={scrapProduct}
+                      onChange={(e) => setScrapProduct(e.target.value)}
+                      className="form-input text-xs bg-glass"
+                    >
+                      <option value="">-- Choose Product --</option>
+                      {stock.map(s => (
+                        <option key={s.id} value={s.id}>{s.name} (Qty: {s.onHand} units)</option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="text-[10px] text-secondary font-semibold uppercase tracking-wider block mb-1">Quantity to scrap (Units)</label>
+                    <input 
+                      type="number" 
+                      value={scrapQty}
+                      onChange={(e) => setScrapQty(e.target.value)}
+                      placeholder="e.g. 5"
+                      className="form-input text-xs"
+                      required
+                    />
+                  </div>
+
+                  <button type="submit" className="btn btn-primary w-full flex items-center justify-center gap-1.5" style={{ background: 'var(--color-primary-light)' }}>
+                    <Trash2 className="w-4 h-4" /> Move to Scrap
+                  </button>
+                </form>
+              ) : (
+                <div className="text-center py-8 text-muted text-xs">
+                  No products in warehouse registry to scrap.
+                </div>
+              )}
+            </div>
+
+            <div className="glass-card p-5">
+              <h3 className="h4 font-bold text-secondary-deep border-b pb-3 mb-4">Scrap Movement Audit Trail</h3>
+              {scrapLogs.length > 0 ? (
+                <div className="flex-col gap-3 overflow-y-auto max-h-[250px] pr-1">
+                  {scrapLogs.map(log => (
+                    <div key={log.id} className="p-3 border rounded-xl bg-glass flex justify-between items-center text-xs">
+                      <div>
+                        <h4 className="font-semibold text-secondary-deep">{log.productName}</h4>
+                        <p className="text-[10px] text-danger mt-0.5">Moved {log.qty} {log.unit} from {log.source} to {log.destination}</p>
+                      </div>
+                      <span className="text-[10px] text-muted font-mono">{log.date}</span>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div className="text-center py-12 text-muted text-xs">
+                  No scrap items logged in this cycle.
+                </div>
+              )}
+            </div>
+          </div>
+        );
+
+      case 'reorder':
+        return (
+          <div className="glass-card p-5 fade-in">
+            <div className="flex justify-between items-center mb-4 flex-wrap gap-2">
+              <div className="flex gap-3 items-center">
+                <div>
+                  <h3 className="h4 font-bold text-secondary-deep">Auto-Replenishment Rules</h3>
+                  <p className="text-xs text-muted">Scheduler automatically drafts purchase orders when stock levels hit minimum limits.</p>
+                </div>
+                <button className="btn btn-primary btn-xs flex items-center gap-1" onClick={() => {
+                  if (productsCatalog.length === 0) {
+                    alert('Create at least one product template first or load demo data!');
+                    return;
+                  }
+                  setShowReorderModal(true);
+                }}>
+                  <Plus className="w-3 h-3" /> New Rule
+                </button>
+              </div>
+              <button className="btn btn-primary btn-sm flex items-center gap-1.5" style={{ background: 'var(--color-primary-light)' }} onClick={triggerScheduler}>
+                <Play className="w-4 h-4 fill-white" /> Run Scheduler
+              </button>
+            </div>
+
+            {reorderRules.length > 0 ? (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse text-xs">
+                  <thead>
+                    <tr className="border-b text-primary" style={{ color: 'var(--color-primary-light)' }}>
+                      <th className="py-2.5 font-bold">Product</th>
+                      <th className="py-2.5 font-bold text-right">Min Stock Limit</th>
+                      <th className="py-2.5 font-bold text-right">Max Stock Target</th>
+                      <th className="py-2.5 font-bold text-right">Current On-Hand</th>
+                      <th className="py-2.5 font-bold text-right">Status</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {reorderRules.map(rule => {
+                      const stockItem = stock.find(s => s.name === rule.name);
+                      const isShortage = stockItem ? stockItem.onHand < rule.minQty : true;
+                      return (
+                        <tr key={rule.id} className="border-b">
+                          <td className="py-3 font-semibold text-secondary-deep">{rule.name}</td>
+                          <td className="py-3 text-right font-bold">{rule.minQty} units</td>
+                          <td className="py-3 text-right font-bold">{rule.maxQty} units</td>
+                          <td className={`py-3 text-right font-bold ${isShortage ? 'text-danger' : 'text-success'}`}>
+                            {stockItem ? `${stockItem.onHand} units` : '0 units'}
+                          </td>
+                          <td className="py-3 text-right">
+                            <span className={`badge ${isShortage ? 'badge-danger' : 'badge-success'}`}>
+                              {isShortage ? 'Needs Refill' : 'Optimal'}
+                            </span>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <div className="text-center py-12 text-muted text-xs">
+                No reordering rules defined. Click "New Rule" or "Load Demo Data" to configure.
+              </div>
+            )}
+          </div>
+        );
+
+      case 'trace':
+        return (
+          <div className="grid grid-2 gap-6 fade-in">
+            <div className="glass-card p-5">
+              <h3 className="h4 font-bold text-secondary-deep border-b pb-3 mb-4">Lot Number Traceability</h3>
+              <form onSubmit={runTraceability} className="flex-col gap-4">
+                <div>
+                  <label className="text-[10px] text-secondary font-semibold uppercase tracking-wider block mb-1">Enter Product Lot Registry ID</label>
+                  <input 
+                    type="text" 
+                    value={traceLotQuery}
+                    onChange={(e) => setTraceLotQuery(e.target.value)}
+                    placeholder="e.g. LOT-IPH-99"
+                    className="form-input text-xs"
+                    required
+                  />
+                </div>
+
+                <button type="submit" className="btn btn-primary w-full flex items-center justify-center gap-1.5" style={{ background: 'var(--color-primary-light)' }}>
+                  <Search className="w-4 h-4" /> Trace Stock Path
+                </button>
+              </form>
+              <div className="mt-4 border-t pt-3 text-[10px] text-muted">
+                <strong>Available lot numbers in database:</strong> {stock.length > 0 ? stock.map(s => s.lot).join(', ') : 'No products registered yet.'}
+              </div>
+            </div>
+
+            <div className="glass-card p-5">
+              <h3 className="h4 font-bold text-secondary-deep border-b pb-3 mb-4">Upstream Audit Timeline</h3>
+              {traceResult ? (
+                <div className="flex-col gap-4 text-xs">
+                  <div className="flex-col gap-1 border-b pb-3">
+                    <div><strong>Product:</strong> {traceResult.productName}</div>
+                    <div><strong>Lot ID:</strong> <span className="font-mono text-primary font-bold" style={{ color: 'var(--color-primary-light)' }}>{traceResult.lot}</span></div>
+                    <div><strong>Category:</strong> {traceResult.category}</div>
+                    <div><strong>Current Location:</strong> {traceResult.location}</div>
+                  </div>
+
+                  <div className="flex-col gap-4 relative pl-4 border-l-2" style={{ borderColor: 'var(--color-primary-light)' }}>
+                    {traceResult.timeline.map((t, idx) => (
+                      <div key={idx} className="relative flex-col gap-0.5 timeline-item">
+                        <span className="timeline-dot" />
+                        <div className="font-semibold text-secondary-deep">{t.event}</div>
+                        <div className="text-[10px] text-muted">{t.location} • {t.time}</div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ) : (
+                <div className="text-center py-12 text-muted text-xs">
+                  Awaiting query. Enter a valid Lot ID to display historical supply timeline.
+                </div>
+              )}
+            </div>
+          </div>
+        );
+
+      case 'projects':
+        return (
+          <div className="flex-col gap-6 fade-in">
+            {/* Top selectors & actions */}
+            <div className="flex justify-between items-center flex-wrap gap-4">
+              <div className="flex gap-3 items-center flex-wrap">
+                <span className="text-xs font-bold text-muted">Active Project:</span>
+                {projects.length > 0 ? (
+                  <select 
+                    value={selectedProjectId}
+                    onChange={(e) => setSelectedProjectId(e.target.value)}
+                    className="form-input text-xs h-9 py-1 w-[220px] bg-glass"
+                  >
+                    {projects.map(p => (
+                      <option key={p.id} value={p.id}>{p.name}</option>
+                    ))}
+                  </select>
+                ) : (
+                  <span className="text-xs text-danger font-bold">No projects created yet.</span>
+                )}
+                
+                <button className="btn btn-primary btn-xs flex items-center gap-1" onClick={() => setShowProjectModal(true)}>
+                  <Plus className="w-3.5 h-3.5" /> Create Project
+                </button>
+              </div>
+
+              {selectedProjectId && (
+                <button className="btn btn-success btn-sm flex items-center gap-1.5" onClick={() => setShowTaskModal(true)}>
+                  <Plus className="w-4 h-4" /> Add Task Card
+                </button>
+              )}
+            </div>
+
+            {/* Kanban Task Stage Board */}
+            {selectedProjectId ? (
+              <div className="grid grid-3 gap-6 mt-2">
+                {/* Column 1: To Do */}
+                <div className="p-4 border rounded-xl bg-glass flex-col gap-3 min-h-[400px]">
+                  <div className="flex justify-between items-center border-b pb-2 mb-2">
+                    <span className="text-xs font-bold text-secondary-deep uppercase tracking-wider">To Do</span>
+                    <span className="badge badge-primary">{tasks.filter(t => t.projectId === selectedProjectId && t.stage === 'To Do').length}</span>
+                  </div>
+                  <div className="flex-col gap-3">
+                    {tasks.filter(t => t.projectId === selectedProjectId && t.stage === 'To Do').map(task => (
+                      <div 
+                        key={task.id} 
+                        onClick={() => advanceTaskStage(task.id)}
+                        className="p-4 border rounded-xl bg-card shadow-sm cursor-pointer hover:border-primary-light transition-all flex-col gap-2"
+                      >
+                        <h4 className="font-semibold text-xs text-secondary-deep leading-relaxed">{task.title}</h4>
+                        <div className="flex justify-between items-center mt-2">
+                          <span className={`badge text-[8px] ${task.priority === 'High' ? 'badge-danger' : task.priority === 'Medium' ? 'badge-warning' : 'badge-success'}`}>
+                            {task.priority} Priority
+                          </span>
+                          <span className="text-[9px] text-muted flex items-center gap-1">Click to move <ChevronRight className="w-3 h-3" /></span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Column 2: In Progress */}
+                <div className="p-4 border rounded-xl bg-glass flex-col gap-3 min-h-[400px]">
+                  <div className="flex justify-between items-center border-b pb-2 mb-2">
+                    <span className="text-xs font-bold text-secondary-deep uppercase tracking-wider">In Progress</span>
+                    <span className="badge badge-warning">{tasks.filter(t => t.projectId === selectedProjectId && t.stage === 'In Progress').length}</span>
+                  </div>
+                  <div className="flex-col gap-3">
+                    {tasks.filter(t => t.projectId === selectedProjectId && t.stage === 'In Progress').map(task => (
+                      <div 
+                        key={task.id} 
+                        onClick={() => advanceTaskStage(task.id)}
+                        className="p-4 border rounded-xl bg-card shadow-sm cursor-pointer hover:border-primary-light transition-all flex-col gap-2"
+                      >
+                        <h4 className="font-semibold text-xs text-secondary-deep leading-relaxed">{task.title}</h4>
+                        <div className="flex justify-between items-center mt-2">
+                          <span className={`badge text-[8px] ${task.priority === 'High' ? 'badge-danger' : task.priority === 'Medium' ? 'badge-warning' : 'badge-success'}`}>
+                            {task.priority} Priority
+                          </span>
+                          <span className="text-[9px] text-muted flex items-center gap-1">Click to move <ChevronRight className="w-3 h-3" /></span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Column 3: Done */}
+                <div className="p-4 border rounded-xl bg-glass flex-col gap-3 min-h-[400px]">
+                  <div className="flex justify-between items-center border-b pb-2 mb-2">
+                    <span className="text-xs font-bold text-secondary-deep uppercase tracking-wider">Done</span>
+                    <span className="badge badge-success">{tasks.filter(t => t.projectId === selectedProjectId && t.stage === 'Done').length}</span>
+                  </div>
+                  <div className="flex-col gap-3">
+                    {tasks.filter(t => t.projectId === selectedProjectId && t.stage === 'Done').map(task => (
+                      <div 
+                        key={task.id} 
+                        className="p-4 border rounded-xl bg-success-5 shadow-sm border-success-10 flex-col gap-2 opacity-85"
+                      >
+                        <h4 className="font-semibold text-xs text-secondary-deep line-through decoration-muted leading-relaxed">{task.title}</h4>
+                        <div className="flex justify-between items-center mt-2">
+                          <span className="badge badge-success text-[8px]">Completed</span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <div className="text-center py-16 text-muted text-xs">
+                No active projects. Click "Create Project" or "Load Demo Data" to load projects & Kanban tasks.
+              </div>
+            )}
+          </div>
+        );
+
+      default:
+        return null;
+    }
+  };
 
   return (
     <div className="app-container">
@@ -513,7 +1298,7 @@ export default function App() {
 
         {/* Database Controls in Sidebar */}
         <div className="flex-col gap-2 mt-6 border-t pt-4">
-          <button className="btn btn-primary btn-sm w-full py-1.5" onClick={loadDemoData}>
+          <button className="btn btn-primary btn-sm w-full py-1.5 text-white" onClick={loadDemoData}>
             Load Demo Data
           </button>
           <button className="btn btn-outline btn-sm w-full py-1.5 text-danger" onClick={clearAllData}>
@@ -585,574 +1370,7 @@ export default function App() {
         </header>
 
         <main className="main-content">
-          {/* TAB 1: OVERVIEW DASHBOARD */}
-          {activeTab === 'dashboard' && (
-            <div className="flex-col gap-6 fade-in">
-              {/* Live Valuation widgets */}
-              <div className="grid grid-4 gap-6">
-                <div className="glass-card p-5 flex items-center gap-4">
-                  <div className="icon-wrapper bg-primary-10 text-primary">
-                    <DollarSign className="w-6 h-6" />
-                  </div>
-                  <div className="flex-col">
-                    <span className="text-[10px] text-muted uppercase font-bold tracking-wider">Total Valuation</span>
-                    <span className="text-xl font-extrabold text-secondary-deep">₹{totalValuation.toLocaleString()}</span>
-                  </div>
-                </div>
-
-                <div className="glass-card p-5 flex items-center gap-4">
-                  <div className="icon-wrapper bg-success-10 text-success">
-                    <Package className="w-6 h-6" />
-                  </div>
-                  <div className="flex-col">
-                    <span className="text-[10px] text-muted uppercase font-bold tracking-wider">Warehouse Qty</span>
-                    <span className="text-xl font-extrabold text-secondary-deep">{totalItemsCount} units</span>
-                  </div>
-                </div>
-
-                <div className="glass-card p-5 flex items-center gap-4">
-                  <div className="icon-wrapper bg-warning-10 text-warning">
-                    <AlertCircle className="w-6 h-6" />
-                  </div>
-                  <div className="flex-col">
-                    <span className="text-[10px] text-muted uppercase font-bold tracking-wider">Low Stock Alerts</span>
-                    <span className="text-xl font-extrabold text-danger">{lowStockCount} items</span>
-                  </div>
-                </div>
-
-                <div className="glass-card p-5 flex items-center gap-4">
-                  <div className="icon-wrapper bg-info-10 text-info">
-                    <Cpu className="w-6 h-6" />
-                  </div>
-                  <div className="flex-col">
-                    <span className="text-[10px] text-muted uppercase font-bold tracking-wider">Active Operations</span>
-                    <span className="text-xl font-extrabold text-secondary-deep">{receipts.length + deliveries.length} routes</span>
-                  </div>
-                </div>
-              </div>
-
-              {/* Kanban categories */}
-              <div className="grid grid-3 gap-6">
-                {/* Receipts Kanban Card */}
-                <div className="glass-card p-6 flex-col flex-between h-[210px] border-l-4" style={{ borderColor: 'var(--color-primary-light)' }}>
-                  <div className="flex-col gap-1">
-                    <h3 className="h3 font-bold text-secondary-deep uppercase tracking-tight">Receipts</h3>
-                    <p className="text-xs text-muted">Incoming shipments waiting in intake bay</p>
-                    <span className="text-3xl font-black mt-4 block text-primary" style={{ color: 'var(--color-primary-light)' }}>
-                      {receipts.length} TO PROCESS
-                    </span>
-                  </div>
-                  <div className="flex gap-2 w-full mt-4">
-                    <button className="btn btn-primary btn-xs flex-1" onClick={() => {
-                      if (productsCatalog.length === 0) {
-                        alert('Create at least one product template first or load demo data!');
-                        return;
-                      }
-                      setShowReceiptModal(true);
-                    }}>
-                      <Plus className="w-3.5 h-3.5 mr-1" /> New Receipt
-                    </button>
-                    <button className="btn btn-outline btn-xs flex-1" onClick={() => setActiveTab('receipts')}>
-                      Process Queue
-                    </button>
-                  </div>
-                </div>
-
-                {/* Deliveries Kanban Card */}
-                <div className="glass-card p-6 flex-col flex-between h-[210px] border-l-4 border-success">
-                  <div className="flex-col gap-1">
-                    <h3 className="h3 font-bold text-secondary-deep uppercase tracking-tight">Deliveries</h3>
-                    <p className="text-xs text-muted">Outgoing shipments to regional retail hubs</p>
-                    <span className="text-3xl font-black mt-4 block text-success">
-                      {deliveries.length} TO SHIP
-                    </span>
-                  </div>
-                  <div className="flex gap-2 w-full mt-4">
-                    <button className="btn btn-success btn-xs flex-1" onClick={() => {
-                      if (productsCatalog.length === 0) {
-                        alert('Create at least one product template first or load demo data!');
-                        return;
-                      }
-                      setShowDeliveryModal(true);
-                    }}>
-                      <Plus className="w-3.5 h-3.5 mr-1" /> New Delivery
-                    </button>
-                    <button className="btn btn-outline btn-xs flex-1" onClick={() => setActiveTab('deliveries')}>
-                      Process Shipments
-                    </button>
-                  </div>
-                </div>
-
-                {/* Scrap Card */}
-                <div className="glass-card p-6 flex-col flex-between h-[210px] border-l-4 border-danger">
-                  <div className="flex-col gap-1">
-                    <h3 className="h3 font-bold text-secondary-deep uppercase tracking-tight">Scrap Ledger</h3>
-                    <p className="text-xs text-muted">Relocate damaged stock to virtual loss account</p>
-                    <span className="text-3xl font-black mt-4 block text-danger">
-                      {scrapLogs.length} AUDITS LOGGED
-                    </span>
-                  </div>
-                  <button className="btn btn-outline btn-xs w-full mt-4 flex justify-between items-center" onClick={() => setActiveTab('scrap')}>
-                    <span>Open Scrap Ledger</span> <ChevronRight className="w-4 h-4" />
-                  </button>
-                </div>
-              </div>
-
-              {/* Location Mapping Diagram */}
-              <div className="glass-card p-6">
-                <h3 className="h3 font-bold text-secondary-deep mb-2 flex items-center gap-1.5">
-                  <ArrowRightLeft className="w-5 h-5 text-primary" style={{ color: 'var(--color-primary-light)' }} /> Double-Entry Location Mapping Diagram
-                </h3>
-                <p className="text-xs text-muted mb-6">Interactive location nodes. Click on a location to audit its virtual routing rules.</p>
-                
-                <div className="grid grid-4 gap-4 items-center">
-                  <div 
-                    className={`flowchart-node cursor-pointer ${selectedFlowNode === 'supplier' ? 'active' : ''}`}
-                    onClick={() => setSelectedFlowNode('supplier')}
-                  >
-                    <Upload className="w-5 h-5 mx-auto mb-1 text-muted" />
-                    <div className="font-bold text-xs text-secondary-deep">Supplier Location</div>
-                    <div className="text-[10px] text-muted mt-1">Virtual Source</div>
-                  </div>
-
-                  <div className="flex items-center justify-center text-success">
-                    <ChevronRight className="w-6 h-6 animate-pulse" />
-                  </div>
-
-                  <div 
-                    className={`flowchart-node cursor-pointer ${selectedFlowNode === 'warehouse' ? 'active' : ''}`}
-                    onClick={() => setSelectedFlowNode('warehouse')}
-                  >
-                    <Boxes className="w-6 h-6 mx-auto mb-1 text-primary" style={{ color: 'var(--color-primary-light)' }} />
-                    <div className="font-bold text-xs text-secondary-deep">WH/Stock Location</div>
-                    <div className="text-[10px] text-muted mt-1">Physical Shelf Storage</div>
-                  </div>
-
-                  <div 
-                    className={`flowchart-node cursor-pointer ${selectedFlowNode === 'customer' ? 'active' : ''}`}
-                    onClick={() => setSelectedFlowNode('customer')}
-                  >
-                    <CheckCircle className="w-5 h-5 mx-auto mb-1 text-success" />
-                    <div className="font-bold text-xs text-secondary-deep">Customer Location</div>
-                    <div className="text-[10px] text-muted mt-1">Virtual Destination</div>
-                  </div>
-                </div>
-
-                {selectedFlowNode && (
-                  <div className="mt-4 p-4 bg-primary-10 rounded-xl border border-primary-light fade-in text-xs">
-                    {selectedFlowNode === 'supplier' && (
-                      <div>
-                        <strong>Virtual Supplier Location:</strong> Acts as the credit account in double-entry bookkeeping. When stock enters, Odoo debits WH/Stock and credits Supplier Location so quantities are never created from thin air.
-                      </div>
-                    )}
-                    {selectedFlowNode === 'warehouse' && (
-                      <div>
-                        <strong>WH/Stock Physical Location:</strong> The core physical coordinate (e.g. WH/Stock/A1) representing warehouse shelves. Any movement inside here constitutes an internal transfer audit path.
-                      </div>
-                    )}
-                    {selectedFlowNode === 'customer' && (
-                      <div>
-                        <strong>Virtual Customer Destination:</strong> The audit trail endpoint. When sales checkouts complete, Odoo decrements WH/Stock and increments this virtual location, closing the transaction balance sheet loop.
-                      </div>
-                    )}
-                  </div>
-                )}
-              </div>
-            </div>
-          )}
-
-          {/* TAB 2: INVENTORY VALUATION LEDGER */}
-          {activeTab === 'stock' && (
-            <div className="glass-card p-5 fade-in">
-              <div className="flex justify-between items-center mb-4 flex-wrap gap-3">
-                <div className="flex gap-2.5 items-center flex-wrap">
-                  <h3 className="h4 font-bold text-secondary-deep">Inventory Valuation Ledger</h3>
-                  <button className="btn btn-primary btn-xs flex items-center gap-1" onClick={() => setShowProductModal(true)}>
-                    <Plus className="w-3.5 h-3.5" /> Create Product
-                  </button>
-                  <button className="btn btn-outline btn-xs flex items-center gap-1.5" onClick={() => {
-                    if (productsCatalog.length === 0) {
-                      alert('Create at least one product template first or load demo data!');
-                      return;
-                    }
-                    setShowAdjustmentModal(true);
-                  }}>
-                    <Sliders className="w-3 h-3 text-primary" style={{ color: 'var(--color-primary-light)' }} /> Cyclic Count Adjustment
-                  </button>
-                </div>
-                <div className="relative">
-                  <Search className="absolute left-2.5 top-2.5 text-muted icon-xs" />
-                  <input 
-                    type="text" 
-                    placeholder="Search stock..." 
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    className="form-input text-xs pl-8 h-8 py-1"
-                  />
-                </div>
-              </div>
-
-              {stock.length > 0 ? (
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left border-collapse text-xs">
-                    <thead>
-                      <tr className="border-b text-primary" style={{ color: 'var(--color-primary-light)' }}>
-                        <th className="py-2.5 font-bold">Product Details</th>
-                        <th className="py-2.5 font-bold">Category</th>
-                        <th className="py-2.5 font-bold">Location</th>
-                        <th className="py-2.5 font-bold">Lot ID</th>
-                        <th className="py-2.5 font-bold text-right">On Hand</th>
-                        <th className="py-2.5 font-bold text-right">Forecasted</th>
-                        <th className="py-2.5 font-bold text-right">Landed Cost</th>
-                        <th className="py-2.5 font-bold text-right">Total Value</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {stock.filter(s => s.name.toLowerCase().includes(searchQuery.toLowerCase())).map(item => (
-                        <tr key={item.id} className="border-b hover:bg-glass">
-                          <td className="py-3 font-semibold text-secondary-deep flex items-center gap-2">
-                            {item.image ? (
-                              <img src={item.image} alt={item.name} className="w-8 h-8 rounded-md object-cover border" />
-                            ) : (
-                              <div className="w-8 h-8 rounded-md bg-primary-10 text-primary flex items-center justify-center border">
-                                <Package className="w-4 h-4" />
-                              </div>
-                            )}
-                            <span>{item.name}</span>
-                          </td>
-                          <td className="py-3 text-muted">{item.category}</td>
-                          <td className="py-3"><span className="badge badge-info">{item.location}</span></td>
-                          <td className="py-3 font-mono">{item.lot}</td>
-                          <td className="py-3 text-right font-bold text-secondary-deep">{item.onHand} units</td>
-                          <td className="py-3 text-right text-muted">{item.forecasted} units</td>
-                          <td className="py-3 text-right">₹{item.cost.toLocaleString()}</td>
-                          <td className="py-3 text-right font-bold text-success">₹{(item.onHand * item.cost).toLocaleString()}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              ) : (
-                <div className="text-center py-16 text-muted text-xs">
-                  No products in warehouse registry. Click "Create Product" or "Load Demo Data" from sidebar to begin.
-                </div>
-              )}
-
-              {/* Adjustments audit trail display */}
-              {adjustmentLogs.length > 0 && (
-                <div className="mt-8 border-t pt-5">
-                  <h4 className="h4 font-bold text-secondary-deep mb-3">Recent Stock Adjustments Log</h4>
-                  <div className="flex-col gap-2">
-                    {adjustmentLogs.map(log => (
-                      <div key={log.id} className="p-3 border rounded-xl bg-glass flex justify-between items-center text-[11px]">
-                        <div>
-                          <strong>{log.productName}</strong> - Stock adjusted to {log.finalQty} units.
-                          <span className={`ml-2 font-bold ${log.difference >= 0 ? 'text-success' : 'text-danger'}`}>
-                            ({log.difference >= 0 ? `+${log.difference}` : log.difference} units shift)
-                          </span>
-                        </div>
-                        <span className="text-[10px] text-muted font-mono">{log.date}</span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-            </div>
-          )}
-
-          {/* TAB 3: RECEIPTS QUEUE */}
-          {activeTab === 'receipts' && (
-            <div className="glass-card p-5 fade-in">
-              <div className="flex justify-between items-center mb-4 flex-wrap gap-2">
-                <h3 className="h4 font-bold text-secondary-deep">Incoming Receipts Queue</h3>
-                <button className="btn btn-primary btn-sm flex items-center gap-1.5" onClick={() => {
-                  if (productsCatalog.length === 0) {
-                    alert('Create at least one product template first or load demo data!');
-                    return;
-                  }
-                  setShowReceiptModal(true);
-                }}>
-                  <Plus className="w-4 h-4" /> Create Receipt
-                </button>
-              </div>
-
-              {receipts.length > 0 ? (
-                <div className="flex-col gap-4">
-                  {receipts.map(rec => (
-                    <div key={rec.id} className="p-4 border rounded-xl bg-glass flex justify-between items-center gap-4 flex-wrap">
-                      <div className="flex-col">
-                        <span className="text-[10px] text-muted uppercase font-bold">{rec.id} • Vendor: {rec.vendor}</span>
-                        <h4 className="font-semibold text-sm text-secondary-deep mt-1">{rec.item}</h4>
-                        <span className="text-xs text-primary font-bold mt-1 block" style={{ color: 'var(--color-primary-light)' }}>
-                          Quantity to receive: {rec.qty} units (Cost: ₹{rec.cost.toLocaleString()})
-                        </span>
-                      </div>
-                      <button className="btn btn-sm btn-primary py-1 px-4 font-semibold text-xs flex items-center gap-1.5" style={{ background: 'var(--color-primary-light)' }} onClick={() => validateReceipt(rec.id)}>
-                        <CheckCircle className="w-4 h-4" /> Validate Intake
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <div className="text-center p-12 text-muted text-xs">
-                  No pending incoming receipts. Stock replenishment is up to date.
-                </div>
-              )}
-            </div>
-          )}
-
-          {/* TAB 4: DELIVERIES QUEUE */}
-          {activeTab === 'deliveries' && (
-            <div className="glass-card p-5 fade-in">
-              <div className="flex justify-between items-center mb-4 flex-wrap gap-2">
-                <h3 className="h4 font-bold text-secondary-deep">Outgoing Shipments Queue</h3>
-                <button className="btn btn-success btn-sm flex items-center gap-1.5" onClick={() => {
-                  if (productsCatalog.length === 0) {
-                    alert('Create at least one product template first or load demo data!');
-                    return;
-                  }
-                  setShowDeliveryModal(true);
-                }}>
-                  <Plus className="w-4 h-4" /> Create Delivery Order
-                </button>
-              </div>
-
-              {deliveries.length > 0 ? (
-                <div className="flex-col gap-4">
-                  {deliveries.map(del => {
-                    const currentStep = deliveryStep[del.id] || 'Ready';
-                    return (
-                      <div key={del.id} className="p-4 border rounded-xl bg-glass flex justify-between items-center gap-4 flex-wrap">
-                        <div className="flex-col">
-                          <span className="text-[10px] text-muted uppercase font-bold">{del.id} • Buyer: {del.customer}</span>
-                          <h4 className="font-semibold text-sm text-secondary-deep mt-1">{del.item}</h4>
-                          <span className="text-xs text-success font-bold mt-1 block">
-                            Quantity to ship: {del.qty} units
-                          </span>
-                          
-                          {/* Stepper */}
-                          <div className="flex items-center gap-2 mt-3">
-                            <span className={`badge text-[9px] ${currentStep === 'Ready' ? 'badge-primary' : 'badge-outline'}`}>Picked</span>
-                            <ChevronRight className="w-3 h-3 text-muted" />
-                            <span className={`badge text-[9px] ${currentStep === 'Picked' ? 'badge-info' : 'badge-outline'}`}>Packed</span>
-                            <ChevronRight className="w-3 h-3 text-muted" />
-                            <span className={`badge text-[9px] ${currentStep === 'Packed' ? 'badge-warning' : 'badge-outline'}`}>Shipped</span>
-                          </div>
-                        </div>
-
-                        <button 
-                          className={`btn btn-sm py-1.5 px-4 font-semibold text-xs flex items-center gap-1.5 ${
-                            currentStep === 'Packed' ? 'btn-success' : 'btn-outline'
-                          }`} 
-                          onClick={() => advanceDeliveryStep(del.id)}
-                        >
-                          <Package className="w-4 h-4" /> 
-                          {currentStep === 'Ready' && 'Process picking'}
-                          {currentStep === 'Picked' && 'Pack & Label'}
-                          {currentStep === 'Packed' && 'Validate Ship'}
-                        </button>
-                      </div>
-                    );
-                  })}
-                </div>
-              ) : (
-                <div className="text-center p-12 text-muted text-xs">
-                  No pending delivery shipments. All customer orders are delivered.
-                </div>
-              )}
-            </div>
-          )}
-
-          {/* TAB 5: SCRAP LEDGER */}
-          {activeTab === 'scrap' && (
-            <div className="grid grid-2 gap-6 fade-in">
-              <div className="glass-card p-5">
-                <h3 className="h4 font-bold text-secondary-deep border-b pb-3 mb-4">Log Damaged / Obsolete Stock</h3>
-                {stock.length > 0 ? (
-                  <form onSubmit={handleScrap} className="flex-col gap-4">
-                    <div>
-                      <label className="text-[10px] text-secondary font-semibold uppercase tracking-wider block mb-1">Select Product</label>
-                      <select 
-                        value={scrapProduct}
-                        onChange={(e) => setScrapProduct(e.target.value)}
-                        className="form-input text-xs bg-glass"
-                      >
-                        <option value="">-- Choose Product --</option>
-                        {stock.map(s => (
-                          <option key={s.id} value={s.id}>{s.name} (Qty: {s.onHand} units)</option>
-                        ))}
-                      </select>
-                    </div>
-
-                    <div>
-                      <label className="text-[10px] text-secondary font-semibold uppercase tracking-wider block mb-1">Quantity to scrap (Units)</label>
-                      <input 
-                        type="number" 
-                        value={scrapQty}
-                        onChange={(e) => setScrapQty(e.target.value)}
-                        placeholder="e.g. 5"
-                        className="form-input text-xs"
-                        required
-                      />
-                    </div>
-
-                    <button type="submit" className="btn btn-primary w-full flex items-center justify-center gap-1.5" style={{ background: 'var(--color-primary-light)' }}>
-                      <Trash2 className="w-4 h-4" /> Move to Scrap
-                    </button>
-                  </form>
-                ) : (
-                  <div className="text-center py-8 text-muted text-xs">
-                    No products in warehouse registry to scrap.
-                  </div>
-                )}
-              </div>
-
-              <div className="glass-card p-5">
-                <h3 className="h4 font-bold text-secondary-deep border-b pb-3 mb-4">Scrap Movement Audit Trail</h3>
-                {scrapLogs.length > 0 ? (
-                  <div className="flex-col gap-3 overflow-y-auto max-h-[250px] pr-1">
-                    {scrapLogs.map(log => (
-                      <div key={log.id} className="p-3 border rounded-xl bg-glass flex justify-between items-center text-xs">
-                        <div>
-                          <h4 className="font-semibold text-secondary-deep">{log.productName}</h4>
-                          <p className="text-[10px] text-danger mt-0.5">Moved {log.qty} {log.unit} from {log.source} to {log.destination}</p>
-                        </div>
-                        <span className="text-[10px] text-muted font-mono">{log.date}</span>
-                      </div>
-                    ))}
-                  </div>
-                ) : (
-                  <div className="text-center py-12 text-muted text-xs">
-                    No scrap items logged in this cycle.
-                  </div>
-                )}
-              </div>
-            </div>
-          )}
-
-          {/* TAB 6: REORDERING RULES */}
-          {activeTab === 'reorder' && (
-            <div className="glass-card p-5 fade-in">
-              <div className="flex justify-between items-center mb-4 flex-wrap gap-2">
-                <div className="flex gap-3 items-center">
-                  <div>
-                    <h3 className="h4 font-bold text-secondary-deep">Auto-Replenishment Rules</h3>
-                    <p className="text-xs text-muted">Scheduler automatically drafts purchase orders when stock levels hit minimum limits.</p>
-                  </div>
-                  <button className="btn btn-primary btn-xs flex items-center gap-1" onClick={() => {
-                    if (productsCatalog.length === 0) {
-                      alert('Create at least one product template first or load demo data!');
-                      return;
-                    }
-                    setShowReorderModal(true);
-                  }}>
-                    <Plus className="w-3 h-3" /> New Rule
-                  </button>
-                </div>
-                <button className="btn btn-primary btn-sm flex items-center gap-1.5" style={{ background: 'var(--color-primary-light)' }} onClick={triggerScheduler}>
-                  <Play className="w-4 h-4 fill-white" /> Run Scheduler
-                </button>
-              </div>
-
-              {reorderRules.length > 0 ? (
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left border-collapse text-xs">
-                    <thead>
-                      <tr className="border-b text-primary" style={{ color: 'var(--color-primary-light)' }}>
-                        <th className="py-2.5 font-bold">Product</th>
-                        <th className="py-2.5 font-bold text-right">Min Stock Limit</th>
-                        <th className="py-2.5 font-bold text-right">Max Stock Target</th>
-                        <th className="py-2.5 font-bold text-right">Current On-Hand</th>
-                        <th className="py-2.5 font-bold text-right">Status</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {reorderRules.map(rule => {
-                        const stockItem = stock.find(s => s.name === rule.name);
-                        const isShortage = stockItem ? stockItem.onHand < rule.minQty : true;
-                        return (
-                          <tr key={rule.id} className="border-b">
-                            <td className="py-3 font-semibold text-secondary-deep">{rule.name}</td>
-                            <td className="py-3 text-right font-bold">{rule.minQty} units</td>
-                            <td className="py-3 text-right font-bold">{rule.maxQty} units</td>
-                            <td className={`py-3 text-right font-bold ${isShortage ? 'text-danger' : 'text-success'}`}>
-                              {stockItem ? `${stockItem.onHand} units` : '0 units'}
-                            </td>
-                            <td className="py-3 text-right">
-                              <span className={`badge ${isShortage ? 'badge-danger' : 'badge-success'}`}>
-                                {isShortage ? 'Needs Refill' : 'Optimal'}
-                              </span>
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
-              ) : (
-                <div className="text-center py-12 text-muted text-xs">
-                  No reordering rules defined. Click "New Rule" or "Load Demo Data" to configure.
-                </div>
-              )}
-            </div>
-          )}
-
-          {/* TAB 7: LOT TRACEABILITY */}
-          {activeTab === 'trace' && (
-            <div className="grid grid-2 gap-6 fade-in">
-              <div className="glass-card p-5">
-                <h3 className="h4 font-bold text-secondary-deep border-b pb-3 mb-4">Lot Number Traceability</h3>
-                <form onSubmit={runTraceability} className="flex-col gap-4">
-                  <div>
-                    <label className="text-[10px] text-secondary font-semibold uppercase tracking-wider block mb-1">Enter Product Lot Registry ID</label>
-                    <input 
-                      type="text" 
-                      value={traceLotQuery}
-                      onChange={(e) => setTraceLotQuery(e.target.value)}
-                      placeholder="e.g. LOT-IPH-99"
-                      className="form-input text-xs"
-                      required
-                    />
-                  </div>
-
-                  <button type="submit" className="btn btn-primary w-full flex items-center justify-center gap-1.5" style={{ background: 'var(--color-primary-light)' }}>
-                    <Search className="w-4 h-4" /> Trace Stock Path
-                  </button>
-                </form>
-                <div className="mt-4 border-t pt-3 text-[10px] text-muted">
-                  <strong>Available lot numbers in database:</strong> {stock.length > 0 ? stock.map(s => s.lot).join(', ') : 'No products registered yet.'}
-                </div>
-              </div>
-
-              <div className="glass-card p-5">
-                <h3 className="h4 font-bold text-secondary-deep border-b pb-3 mb-4">Upstream Audit Timeline</h3>
-                {traceResult ? (
-                  <div className="flex-col gap-4 text-xs">
-                    <div className="flex-col gap-1 border-b pb-3">
-                      <div><strong>Product:</strong> {traceResult.productName}</div>
-                      <div><strong>Lot ID:</strong> <span className="font-mono text-primary font-bold" style={{ color: 'var(--color-primary-light)' }}>{traceResult.lot}</span></div>
-                      <div><strong>Category:</strong> {traceResult.category}</div>
-                      <div><strong>Current Location:</strong> {traceResult.location}</div>
-                    </div>
-
-                    <div className="flex-col gap-4 relative pl-4 border-l-2" style={{ borderColor: 'var(--color-primary-light)' }}>
-                      {traceResult.timeline.map((t, idx) => (
-                        <div key={idx} className="relative flex-col gap-0.5 timeline-item">
-                          <span className="timeline-dot" />
-                          <div className="font-semibold text-secondary-deep">{t.event}</div>
-                          <div className="text-[10px] text-muted">{t.location} • {t.time}</div>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                ) : (
-                  <div className="text-center py-12 text-muted text-xs">
-                    Awaiting query. Enter a valid Lot ID to display historical supply timeline.
-                  </div>
-                )}
-              </div>
-            </div>
-          )}
+          {renderContent()}
         </main>
       </div>
 
@@ -1219,7 +1437,7 @@ export default function App() {
                   </select>
                 </div>
                 <div>
-                  <label className="text-[10px] text-secondary font-semibold uppercase tracking-wider block mb-1">Unit Cost (₹)</label>
+                  <label className="text-[10px] text-secondary font-semibold uppercase tracking-wider block mb-1">Unit Value / Cost (₹)</label>
                   <input 
                     type="number" 
                     value={newProduct.cost}
@@ -1520,6 +1738,91 @@ export default function App() {
           </div>
         </div>
       )}
+
+      {/* 6. New Project Modal */}
+      {showProjectModal && (
+        <div className="fixed inset-0 bg-dark-50 flex items-center justify-center p-4 z-[9999] fade-in">
+          <div className="glass-card p-6 w-full max-w-md">
+            <div className="flex justify-between items-center border-b pb-3 mb-4">
+              <h3 className="h3 font-bold text-secondary-deep">Create New Odoo Project</h3>
+              <button onClick={() => setShowProjectModal(false)} className="text-muted hover:text-danger">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <form onSubmit={handleCreateProject} className="flex-col gap-4">
+              <div>
+                <label className="text-[10px] text-secondary font-semibold uppercase tracking-wider block mb-1">Project Title</label>
+                <input 
+                  type="text" 
+                  value={newProject.name}
+                  onChange={(e) => setNewProject({...newProject, name: e.target.value})}
+                  placeholder="e.g. Warehouse Q3 Automation"
+                  className="form-input text-xs"
+                  required
+                />
+              </div>
+
+              <div>
+                <label className="text-[10px] text-secondary font-semibold uppercase tracking-wider block mb-1">Description</label>
+                <textarea 
+                  value={newProject.description}
+                  onChange={(e) => setNewProject({...newProject, description: e.target.value})}
+                  placeholder="e.g. Tasks for setting up barcode pipelines"
+                  className="form-input text-xs min-h-[80px]"
+                />
+              </div>
+
+              <button type="submit" className="btn btn-primary w-full mt-2">
+                Create Project
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* 7. New Task Modal */}
+      {showTaskModal && (
+        <div className="fixed inset-0 bg-dark-50 flex items-center justify-center p-4 z-[9999] fade-in">
+          <div className="glass-card p-6 w-full max-w-md">
+            <div className="flex justify-between items-center border-b pb-3 mb-4">
+              <h3 className="h3 font-bold text-secondary-deep">Add Project Task Card</h3>
+              <button onClick={() => setShowTaskModal(false)} className="text-muted hover:text-danger">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <form onSubmit={handleCreateTask} className="flex-col gap-4">
+              <div>
+                <label className="text-[10px] text-secondary font-semibold uppercase tracking-wider block mb-1">Task Title</label>
+                <input 
+                  type="text" 
+                  value={newTask.title}
+                  onChange={(e) => setNewTask({...newTask, title: e.target.value})}
+                  placeholder="e.g. Test barcode scan on iPhone box"
+                  className="form-input text-xs"
+                  required
+                />
+              </div>
+
+              <div>
+                <label className="text-[10px] text-secondary font-semibold uppercase tracking-wider block mb-1">Priority Level</label>
+                <select 
+                  value={newTask.priority}
+                  onChange={(e) => setNewTask({...newTask, priority: e.target.value})}
+                  className="form-input text-xs"
+                >
+                  <option value="Low">Low Priority</option>
+                  <option value="Medium">Medium Priority</option>
+                  <option value="High">High Priority</option>
+                </select>
+              </div>
+
+              <button type="submit" className="btn btn-success w-full mt-2">
+                Add Task to Project
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -1531,5 +1834,6 @@ const navItems = [
   { id: 'deliveries', label: 'Deliveries Queue', icon: Upload },
   { id: 'scrap', label: 'Scrap Ledger', icon: Trash2 },
   { id: 'reorder', label: 'Reordering Rules', icon: RefreshCw },
-  { id: 'trace', label: 'Lot Traceability', icon: Search }
+  { id: 'trace', label: 'Lot Traceability', icon: Search },
+  { id: 'projects', label: 'Projects & Tasks', icon: FolderOpen }
 ];
